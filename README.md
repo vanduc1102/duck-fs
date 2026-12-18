@@ -6,7 +6,18 @@
 
 Duck-fs is a distinctive utility file server that supports static serving, uploading, searching, accessing control, webdav...
 
-![demo](https://user-images.githubusercontent.com/4012553/220513063-ff0f186b-ac54-4682-9af4-47a9781dee0d.png)
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/main-view.jpg" width="280" alt="Duck-fs folder view with list layout and action icons"><br><sub>Folder view</sub></td>
+    <td align="center"><img src="docs/screenshots/paste-conflicts.jpg" width="280" alt="Duck-fs paste conflict resolution dialog"><br><sub>Paste conflict resolution</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/task-status-bar.jpg" width="280" alt="Duck-fs folder view with background task status bar"><br><sub>Background task status bar</sub></td>
+    <td align="center"><img src="docs/screenshots/background-tasks-panel.jpg" width="280" alt="Duck-fs background tasks panel"><br><sub>Background tasks panel</sub></td>
+  </tr>
+</table>
 
 ## Features
 
@@ -133,13 +144,14 @@ Require username/password
 duck-fs -a admin:123@/:rw
 ```
 
-Listen on specific host:ip 
+Listen on specific host:ip
 
 ```
 duck-fs -b 127.0.0.1 -p 80
 ```
 
 Listen on unix socket
+
 ```
 duck-fs -b /tmp/duck-fs.socket
 ```
@@ -159,6 +171,7 @@ curl -T path-to-file http://127.0.0.1:5000/new-path/path-to-file
 ```
 
 Download a file
+
 ```sh
 curl http://127.0.0.1:5000/path-to-file           # download the file
 curl http://127.0.0.1:5000/path-to-file?hash      # retrieve the sha256 hash of the file
@@ -267,13 +280,13 @@ Use hashed password:
 ```sh
 duck-fs -a 'admin:$6$tWMB51u6Kb2ui3wd$5gVHP92V9kZcMwQeKTjyTRgySsYJu471Jb1I6iHQ8iZ6s07GgCIO69KcPBRuwPE5tDq05xMAzye0NxVKuJdYs/@/:rw'
 ```
+
 > The hashed password contains `$6`, which can expand to a variable in some shells, so you have to use **single quotes** to wrap it.
 
 Two important things for hashed passwords:
 
 1. Duck-fs only supports sha-512 hashed passwords, so ensure that the password string always starts with `$6$`.
 2. Digest authentication does not function properly with hashed passwords.
-
 
 ### Hide Paths
 
@@ -306,13 +319,14 @@ The log format can use following variables.
 | $status      | response status                                                           |
 | $http_       | arbitrary request header field. examples: $http_user_agent, $http_referer |
 
-
 The default log format is `'$time_iso8601 $log_level - $remote_addr "$request" $status`.
+
 ```
 2022-08-06T06:59:31+08:00 INFO - 127.0.0.1 "GET /" 200
 ```
 
 A json log format is also supported.
+
 ```
 duck-fs --log-format '{"time":"$time_local","addr":"$remote_addr","uri":"$request_uri", "method":"$request_method","status":$status}'
 
@@ -320,22 +334,27 @@ duck-fs --log-format '{"time":"$time_local","addr":"$remote_addr","uri":"$reques
 ```
 
 Disable http log
+
 ```
 duck-fs --log-format=''
 ```
 
 Log user-agent
+
 ```
 duck-fs --log-format '$remote_addr "$request" $status $http_user_agent'
 ```
+
 ```
 2022-08-06T06:53:55+08:00 INFO - 127.0.0.1 "GET /" 200 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36
 ```
 
 Log remote-user
+
 ```
 duck-fs --log-format '$remote_addr $remote_user "$request" $status' -a /@admin:admin -a /folder1@user1:pass1
 ```
+
 ```
 2022-08-06T07:04:37+08:00 INFO - 127.0.0.1 admin "GET /" 200
 ```
@@ -378,18 +397,18 @@ You can specify and use the configuration file by selecting the option `--config
 The following are the configuration items:
 
 ```yaml
-serve-path: '.'
+serve-path: "."
 bind: 0.0.0.0
 port: 5000
 path-prefix: /duck-fs
 hidden:
   - tmp
-  - '*.log'
-  - '*.lock'
+  - "*.log"
+  - "*.lock"
 auth:
   - admin:admin@/:rw
   - user:pass@/src:rw,/share
-  - '@/'  # According to the YAML spec, quoting is required.
+  - "@/" # According to the YAML spec, quoting is required.
 allow-all: false
 allow-upload: true
 allow-delete: true

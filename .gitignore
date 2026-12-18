@@ -1,3 +1,4 @@
 /target
 /.vscode
 .duke-local
+.DS_Store

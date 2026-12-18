@@ -32,6 +32,27 @@ svg {
   z-index: 1020;
 }
 
+.nav-history .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.nav-history .btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.nav-history .btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .breadcrumb {
   display: flex;
   flex-wrap: nowrap;
@@ -116,6 +137,7 @@ svg {
 .toolbox-right .btn,
 .logout-btn,
 .save-btn,
+.close-btn,
 .login-btn {
   display: inline-flex;
   align-items: center;
@@ -125,6 +147,7 @@ svg {
 
 .logout-btn,
 .save-btn,
+.close-btn,
 .login-btn {
   cursor: pointer;
 }
@@ -157,7 +180,9 @@ svg {
   box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.15);
 }
 
-.select-toggle.active {
+.select-toggle.active,
+.select-toggle.active:hover,
+.select-toggle.active:focus-visible {
   color: var(--bs-white);
   background-color: var(--bs-primary);
   border-color: var(--bs-primary);
@@ -270,6 +295,36 @@ svg {
 
 .searchbar #search:focus {
   box-shadow: none;
+}
+
+.searchbar .search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background-color: transparent;
+  color: var(--bs-secondary-color);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.searchbar .search-clear svg {
+  width: 13px;
+  height: 13px;
+}
+
+.searchbar .search-clear:hover:not(:disabled) {
+  background-color: var(--bs-secondary-bg);
+  color: var(--bs-body-color);
+}
+
+.searchbar .search-clear:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .view-toggle .btn {
@@ -746,27 +801,60 @@ body.has-status-bar .main {
 
 /* Conflict resolution modal */
 .conflict-modal-dialog {
-  max-width: min(580px, calc(100vw - 1rem));
+  max-width: min(520px, calc(100vw - 1rem));
+}
+
+.conflict-modal-dialog .modal-header {
+  padding: 0.8rem 1rem;
+}
+
+.conflict-modal-dialog .modal-title {
+  gap: 0.45rem;
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.conflict-modal-dialog .modal-title svg {
+  width: 16px;
+  height: 16px;
+}
+
+.conflict-modal-dialog .modal-body {
+  padding: 0.8rem 1rem;
+  font-size: 0.84rem;
+}
+
+.conflict-modal-dialog .modal-footer {
+  padding: 0.65rem 1rem;
+}
+
+#conflictSummary {
+  margin-bottom: 0.55rem;
+  font-size: 0.76rem;
+  line-height: 1.4;
 }
 
 .conflict-list {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  max-height: 15rem;
+  gap: 0.3rem;
+  max-height: 11.5rem;
+  margin-bottom: 0.75rem;
   overflow-y: auto;
 }
 
 .conflict-item {
-  padding: 0.55rem 0.65rem;
+  padding: 0.45rem 0.55rem;
   background-color: var(--bs-tertiary-bg);
   border: 1px solid var(--bs-border-color);
-  border-radius: 0.5rem;
+  border-radius: 0.45rem;
 }
 
 .conflict-name {
-  font-size: 0.88rem;
+  font-size: 0.8rem;
   font-weight: 600;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
@@ -774,9 +862,10 @@ body.has-status-bar .main {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.35rem;
-  margin-top: 0.25rem;
+  margin-top: 0.2rem;
   color: var(--bs-secondary-color);
-  font-size: 0.76rem;
+  font-size: 0.7rem;
+  line-height: 1.35;
 }
 
 .conflict-side {
@@ -787,32 +876,50 @@ body.has-status-bar .main {
 .conflict-side strong {
   display: block;
   color: var(--bs-body-color);
-  font-size: 0.72rem;
+  font-size: 0.64rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
 .conflict-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
-  margin-top: 0.35rem;
+  gap: 0.2rem;
+  margin-top: 0.25rem;
 }
 
 .conflict-badges .badge {
-  font-size: 0.68rem;
+  padding: 0.2em 0.45em;
+  font-size: 0.6rem;
+}
+
+.conflict-options-title {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: var(--bs-body-color);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.conflict-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
 .conflict-option {
   display: flex;
   align-items: flex-start;
-  gap: 0.6rem;
+  gap: 0.5rem;
   margin: 0;
-  padding: 0.55rem 0.65rem;
+  padding: 0.45rem 0.55rem;
   background-color: var(--bs-body-bg);
   border: 1px solid var(--bs-border-color);
-  border-radius: 0.5rem;
+  border-radius: 0.45rem;
+  font-size: 0.84rem;
+  line-height: 1.3;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -831,7 +938,27 @@ body.has-status-bar .main {
 
 .conflict-option .form-check-input {
   flex-shrink: 0;
-  margin-top: 0.15rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-top: 0.1rem;
+}
+
+.conflict-option-text {
+  min-width: 0;
+}
+
+.conflict-option-title {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.conflict-option-desc {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.72rem;
+  line-height: 1.35;
 }
 
 /* Toasts */
@@ -858,17 +985,64 @@ body.has-status-bar .toast-container {
     gap: 0.5rem;
   }
 
-  .action-btn {
-    width: 26px;
-    height: 26px;
+  .paths-table {
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .paths-table th,
+  .paths-table td {
+    padding-right: 0.3rem;
+    padding-left: 0.3rem;
   }
 
   .paths-table .cell-icon,
   .paths-table .cell-name,
   .paths-table .cell-size,
   .paths-table .cell-actions {
-    padding-right: 0.4rem;
+    padding-right: 0.3rem;
+    padding-left: 0.3rem;
+  }
+
+  .paths-table .cell-icon {
+    width: 1.7rem;
     padding-left: 0.4rem;
+    padding-right: 0;
+  }
+
+  .paths-table .cell-name {
+    min-width: 0;
+    width: auto;
+  }
+
+  .paths-table .path.cell-name a {
+    display: block;
+    max-width: 100%;
+  }
+
+  .paths-table .cell-size {
+    width: 4.2rem;
+    font-size: 0.78rem;
+  }
+
+  .paths-table .cell-actions {
+    width: 9.5rem;
+    padding-right: 0.15rem;
+    padding-left: 0.15rem;
+  }
+
+  .paths-table td.cell-actions {
+    font-size: 0;
+  }
+
+  .index-page.selection-mode .paths-table .cell-select {
+    width: 2rem;
+    padding-right: 0.1rem;
+  }
+
+  .action-btn {
+    width: 24px;
+    height: 24px;
   }
 
   .toast-container {

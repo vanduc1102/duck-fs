@@ -764,8 +764,12 @@ async fn copy_file(task: &Task, src: &Path, dst: &Path) -> Result<()> {
         task.add_bytes(count as u64);
     }
     writer.flush().await?;
+    let std_file = writer.into_std().await;
     if let Ok(meta) = tokio::fs::metadata(src).await {
         let _ = tokio::fs::set_permissions(dst, meta.permissions()).await;
+        if let Ok(modified) = meta.modified() {
+            let _ = std_file.set_modified(modified);
+        }
     }
     task.add_files(1);
     Ok(())

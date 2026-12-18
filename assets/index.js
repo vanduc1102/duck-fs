@@ -77,6 +77,7 @@ const MAX_SUBPATHS_COUNT = 1000;
 const VIEW_STORAGE_KEY = "duck-fs-view-mode";
 const SESSION_FINISHED_KEY = "duck-fs-session-finished";
 const CLIPBOARD_STORAGE_KEY = "duck-fs-clipboard";
+const NAV_HISTORY_STORAGE_KEY = "duck-fs-nav-history";
 const TASKS_POLL_INTERVAL = 1000;
 
 /**
@@ -211,6 +212,9 @@ let viewMode = "list";
 /** @type {{ action: "copy" | "move", sources: string[] } | null} */
 let clipboardState = null;
 
+/** @type {{ index: number, max: number }} */
+let navHistory = { index: 0, max: 0 };
+
 let selectionMode = false;
 /** @type {Set<number>} */
 const selectedIndexes = new Set();
@@ -280,6 +284,7 @@ async function ready() {
   clipboardState = loadClipboard();
   setupTaskUI();
   setupConflictModal();
+  setupNavigationButtons();
   setupThemeWatcher();
 
   window.addEventListener('beforeunload', beforeUnloadHandler);
@@ -325,6 +330,110 @@ function loadViewMode() {
     if (value === "grid" || value === "list") return value;
   } catch { }
   return "list";
+}
+
+function getNavHistoryIndex() {
+  const state = window.history.state;
+  if (
+    state &&
+    typeof state === "object" &&
+    Number.isInteger(state.duckFsIndex) &&
+    state.duckFsIndex >= 0
+  ) {
+    return state.duckFsIndex;
+  }
+  return null;
+}
+
+function readStoredNavHistory() {
+  try {
+    const raw = sessionStorage.getItem(NAV_HISTORY_STORAGE_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (
+      Number.isInteger(value?.index) &&
+      Number.isInteger(value?.max) &&
+      value.index >= 0 &&
+      value.max >= value.index
+    ) {
+      return value;
+    }
+  } catch { }
+  return null;
+}
+
+function saveStoredNavHistory() {
+  try {
+    sessionStorage.setItem(NAV_HISTORY_STORAGE_KEY, JSON.stringify(navHistory));
+  } catch { }
+}
+
+function initializeNavHistory() {
+  const entryIndex = getNavHistoryIndex();
+  if (entryIndex !== null) {
+    const stored = readStoredNavHistory();
+    navHistory = {
+      index: entryIndex,
+      max: Math.max(entryIndex, stored ? stored.max : entryIndex),
+    };
+  } else {
+    const stored = readStoredNavHistory();
+    const index = stored && window.history.length > 1 ? stored.index + 1 : 0;
+    navHistory = { index, max: index };
+    const state = window.history.state && typeof window.history.state === "object"
+      ? { ...window.history.state, duckFsIndex: index }
+      : { duckFsIndex: index };
+    try {
+      window.history.replaceState(state, "");
+    } catch { }
+  }
+  saveStoredNavHistory();
+}
+
+function syncNavHistoryFromEntry() {
+  const entryIndex = getNavHistoryIndex();
+  if (entryIndex === null) {
+    initializeNavHistory();
+  } else {
+    const stored = readStoredNavHistory();
+    navHistory = {
+      index: entryIndex,
+      max: Math.max(entryIndex, stored ? stored.max : entryIndex),
+    };
+    saveStoredNavHistory();
+  }
+  updateNavigationButtons();
+}
+
+function updateNavigationButtons() {
+  const $back = document.getElementById("navBackBtn");
+  const $forward = document.getElementById("navForwardBtn");
+  if (!$back || !$forward) return;
+  const canGoBack =
+    navHistory.index > 0 ||
+    (navHistory.max === 0 && window.history.length > 1);
+  const canGoForward = navHistory.index < navHistory.max;
+  $back.disabled = !canGoBack;
+  $forward.disabled = !canGoForward;
+}
+
+function setupNavigationButtons() {
+  initializeNavHistory();
+  const $back = document.getElementById("navBackBtn");
+  const $forward = document.getElementById("navForwardBtn");
+  if ($back) {
+    $back.addEventListener("click", () => {
+      if (!$back.disabled) window.history.back();
+    });
+  }
+  if ($forward) {
+    $forward.addEventListener("click", () => {
+      if (!$forward.disabled) window.history.forward();
+    });
+  }
+  window.addEventListener("popstate", syncNavHistoryFromEntry);
+  window.addEventListener("pageshow", syncNavHistoryFromEntry);
+  updateNavigationButtons();
 }
 
 function saveViewMode(mode) {
@@ -443,9 +552,8 @@ function updatePasteButton() {
   $pasteBtn.classList.toggle("btn-outline-warning", clipboardState?.action === "move");
   $pasteBtn.classList.toggle("btn-outline-primary", clipboardState?.action !== "move");
   const canPaste = isIndex && hasClipboard && !!DATA.allow_upload;
+  $pasteBtn.disabled = !canPaste;
   if (!canPaste) {
-    $pasteBtn.classList.add("hidden");
-    $pasteBtn.disabled = true;
     if (!isIndex || !hasClipboard) {
       $pasteBtn.title = "Nothing to paste. Use Copy or Move on an item first.";
       $pasteBtn.setAttribute("aria-label", "Paste");
@@ -455,8 +563,6 @@ function updatePasteButton() {
     }
     return;
   }
-  $pasteBtn.classList.remove("hidden");
-  $pasteBtn.disabled = false;
   if (sources.length === 1) {
     const name = rootPathBaseName(sources[0]) || sources[0];
     $pasteBtn.title = `Paste ${action} of ${sources[0]} into this folder`;
@@ -470,6 +576,7 @@ function updatePasteButton() {
 function setupPaste() {
   const $pasteBtn = document.querySelector(".paste");
   if (!$pasteBtn) return;
+  $pasteBtn.classList.remove("hidden");
   $pasteBtn.addEventListener("click", pasteClipboard);
   updatePasteButton();
 }
@@ -486,12 +593,13 @@ function setupSelectionMode() {
 
   const hasSelectable = Array.isArray(DATA.paths) &&
     DATA.paths.some((file) => file && (file.allow_upload || file.allow_delete));
-  if (!hasSelectable) {
-    $selectToggle.classList.add("hidden");
-    return;
-  }
   $selectToggle.classList.remove("hidden");
-  $selectToggle.addEventListener("click", () => setSelectionMode(!selectionMode));
+  $selectToggle.disabled = !hasSelectable;
+  $selectToggle.title = hasSelectable ? "Select items" : "No selectable items in this folder";
+  $selectToggle.setAttribute("aria-label", "Select items");
+  $selectToggle.addEventListener("click", () => {
+    if (!$selectToggle.disabled) setSelectionMode(!selectionMode);
+  });
   $selectionDoneBtn.addEventListener("click", () => setSelectionMode(false));
   $selectAllCheckbox.addEventListener("change", () => {
     selectedIndexes.clear();
@@ -907,19 +1015,12 @@ function addBreadcrumb(href, uri_prefix) {
 }
 
 async function setupIndexPage() {
-  if (DATA.allow_archive) {
-    const $download = document.querySelector(".download");
-    $download.href = baseUrl() + "?zip";
-    $download.title = "Download folder as a .zip file";
-    $download.classList.add("dlwt");
-    $download.classList.remove("hidden");
-  }
-
+  setupIndexDownload();
+  setupUploadFile();
+  setupNewFolder();
+  setupNewFile();
   if (DATA.allow_upload) {
     setupDropzone();
-    setupUploadFile();
-    setupNewFolder();
-    setupNewFile();
   }
 
   if (DATA.auth) {
@@ -966,23 +1067,24 @@ function renderPathsTableHead() {
   const headerItems = [
     {
       name: "name",
-      props: `colspan="2"`,
+      className: "",
       text: "Name",
     },
     {
       name: "mtime",
-      props: `class="d-none d-md-table-cell"`,
+      className: "d-none d-md-table-cell",
       text: "Last Modified",
     },
     {
       name: "size",
-      props: ``,
+      className: "",
       text: "Size",
     }
   ];
   $pathsTableHead.insertAdjacentHTML("beforeend", `
     <tr>
       <th class="cell-select" aria-label="Select"></th>
+      <th class="cell-icon" aria-hidden="true"></th>
       ${headerItems.map(item => {
     let svg = ICONS.sort;
     let order = "desc";
@@ -996,7 +1098,8 @@ function renderPathsTableHead() {
     }
     const qs = new URLSearchParams({ ...PARAMS, order, sort: item.name }).toString();
     const icon = `<span>${svg}</span>`
-    return `<th class="cell-${item.name}" ${item.props}><a href="?${qs}">${item.text}${icon}</a></th>`
+    const className = item.className ? ` ${item.className}` : "";
+    return `<th class="cell-${item.name}${className}"><a href="?${qs}">${item.text}${icon}</a></th>`
   }).join("\n")}
       <th class="cell-actions">Actions</th>
     </tr>
@@ -1154,13 +1257,20 @@ function addPath(file, index, showMove, showCopy, showDelete) {
   if (!canEdit && !isDir) {
     actionView = `<a class="${actionBtnClass("view")}" title="View file" target="_blank" rel="noopener" href="${url}?view">${ICONS.view}</a>`;
   }
-  let actionButtons = `
+  const gridActionButtons = `
     ${actionDownload}
     ${actionView}
     ${actionCopy}
     ${actionMove}
     ${actionDelete}
     ${actionEdit}`;
+  const listActionButtons = `
+    ${actionEdit}
+    ${actionView}
+    ${actionDownload}
+    ${actionCopy}
+    ${actionMove}
+    ${actionDelete}`;
 
   let sizeDisplay = isDir ? formatDirSize(file.size).trim() : formatFileSize(file.size).join(" ");
 
@@ -1179,7 +1289,7 @@ function addPath(file, index, showMove, showCopy, showDelete) {
   </td>
   <td class="cell-mtime d-none d-md-table-cell">${formatMtime(file.mtime)}</td>
   <td class="cell-size">${sizeDisplay}</td>
-  <td class="cell-actions">${actionButtons}</td>
+  <td class="cell-actions">${listActionButtons}</td>
 </tr>`);
 
   $pathsGrid.insertAdjacentHTML("beforeend", `
@@ -1195,7 +1305,7 @@ function addPath(file, index, showMove, showCopy, showDelete) {
       <span>${formatMtime(file.mtime)}</span>
     </div>
   </div>
-  <div class="path-actions">${actionButtons}</div>
+  <div class="path-actions">${gridActionButtons}</div>
 </div>`);
 }
 
@@ -1268,25 +1378,84 @@ function setupDownloadWithToken() {
 
 function setupSearch() {
   const $searchbar = document.querySelector(".searchbar");
+  const $search = document.getElementById("search");
+  const $clear = document.getElementById("searchClearBtn");
   $searchbar.classList.remove("hidden");
+
+  const updateClearState = () => {
+    if (!$clear) return;
+    const hasText = !!($search && $search.value.trim());
+    const hasQuery = new URLSearchParams(window.location.search).has("q");
+    $clear.disabled = !hasText && !hasQuery;
+    $clear.title = $clear.disabled ? "No search to clear" : "Clear search";
+  };
+
+  const clearSearch = () => {
+    if ($search) $search.value = "";
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("q")) {
+      url.searchParams.delete("q");
+      location.href = url.toString();
+      return;
+    }
+    updateClearState();
+    $search?.focus();
+  };
+
   $searchbar.addEventListener("submit", event => {
     event.preventDefault();
     const formData = new FormData($searchbar);
     const q = formData.get("q");
     let href = baseUrl();
     if (q) {
-      href += "?q=" + q;
+      href += "?q=" + encodeURIComponent(q);
     }
     location.href = href;
   });
+
   if (PARAMS.q) {
-    document.getElementById('search').value = PARAMS.q;
+    $search.value = PARAMS.q;
+  }
+  $search?.addEventListener("input", updateClearState);
+  $clear?.addEventListener("click", clearSearch);
+  updateClearState();
+}
+
+function setupIndexDownload() {
+  const $download = document.querySelector(".download");
+  if (!$download) return;
+  $download.classList.remove("hidden");
+  if (DATA.allow_archive) {
+    $download.href = baseUrl() + "?zip";
+    $download.title = "Download folder as a .zip file";
+    $download.classList.add("dlwt");
+    $download.classList.remove("disabled");
+    $download.setAttribute("aria-disabled", "false");
+    $download.tabIndex = 0;
+  } else {
+    $download.removeAttribute("href");
+    $download.classList.add("disabled");
+    $download.setAttribute("aria-disabled", "true");
+    $download.tabIndex = -1;
+    $download.title = "Archive download is disabled";
   }
 }
 
 function setupUploadFile() {
-  document.querySelector(".upload-file").classList.remove("hidden");
-  document.getElementById("file").addEventListener("change", async e => {
+  const $upload = document.querySelector(".upload-file");
+  const $input = document.getElementById("file");
+  if (!$upload || !$input) return;
+  const $label = $upload.querySelector("label");
+  $upload.classList.remove("hidden");
+  const enabled = !!DATA.allow_upload;
+  $input.disabled = !enabled;
+  if ($label) {
+    $label.classList.toggle("disabled", !enabled);
+    $label.setAttribute("aria-disabled", enabled ? "false" : "true");
+    $label.title = enabled ? "Upload files/folders" : "Upload is disabled in this folder";
+  }
+  if (!enabled) return;
+  $input.addEventListener("change", async e => {
     const files = e.target.files;
     for (let file of files) {
       new Uploader(file, []).upload();
@@ -1297,6 +1466,10 @@ function setupUploadFile() {
 function setupNewFolder() {
   const $newFolder = document.querySelector(".new-folder");
   $newFolder.classList.remove("hidden");
+  const enabled = !!DATA.allow_upload;
+  $newFolder.disabled = !enabled;
+  $newFolder.title = enabled ? "New folder" : "New folder is unavailable in this folder";
+  if (!enabled) return;
   $newFolder.addEventListener("click", () => {
     const name = prompt("Enter folder name");
     if (name) createFolder(name);
@@ -1306,6 +1479,10 @@ function setupNewFolder() {
 function setupNewFile() {
   const $newFile = document.querySelector(".new-file");
   $newFile.classList.remove("hidden");
+  const enabled = !!DATA.allow_upload;
+  $newFile.disabled = !enabled;
+  $newFile.title = enabled ? "New File" : "New file is unavailable in this folder";
+  if (!enabled) return;
   $newFile.addEventListener("click", () => {
     const name = prompt("Enter file name");
     if (name) createFile(name);
@@ -1318,6 +1495,12 @@ async function setupEditorPage() {
   const $download = document.querySelector(".download");
   $download.classList.remove("hidden");
   $download.href = url;
+
+  const $closeBtn = document.querySelector(".close-btn");
+  if ($closeBtn) {
+    $closeBtn.classList.remove("hidden");
+    $closeBtn.addEventListener("click", closeEditorView);
+  }
 
   if (DATA.kind == "Edit") {
     if (DATA.allow_upload && DATA.allow_delete) {
@@ -1812,6 +1995,24 @@ function reportTaskError(action, source, destination, err) {
   } else {
     alert(`Cannot ${verb} \`${source}\` to \`${destination}\`, ${err.message}`);
   }
+}
+
+/**
+ * Close the editor view and return to the file's folder.
+ */
+function closeEditorView() {
+  const url = baseUrl();
+  const withoutTrailingSlash = url.endsWith("/") ? url.slice(0, -1) : url;
+  const slash = withoutTrailingSlash.lastIndexOf("/");
+  const parentUrl = slash >= 0 ? withoutTrailingSlash.slice(0, slash + 1) : "/";
+  if (window.opener) {
+    window.close();
+    window.setTimeout(() => {
+      if (!window.closed) location.href = parentUrl;
+    }, 100);
+    return;
+  }
+  location.href = parentUrl;
 }
 
 /**

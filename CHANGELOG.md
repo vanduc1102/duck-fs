@@ -2,6 +2,40 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.0] - 2026-12-18
+
+### Highlights
+
+- Renamed the project and binary from `dufs` to `duck-fs`, including environment variables (`DUCK_FS_*`), reserved endpoints (`__duck-fs__/health`, `__duck-fs__/tasks`), error header (`x-duck-fs-error-code`), auth realm (`DUCK-FS`), and API error types.
+- Rebuilt the web UI with Bootstrap list and grid views, light/dark theme support, responsive mobile layouts, and embedded local assets and Bootstrap Icons.
+- Added background copy/move tasks with progress reporting, cancellation, status bar, task panel, toasts, and owner-scoped task API access.
+- Added multi-select mode with select-all, bulk copy/move/delete, and permission-aware action states.
+
+### Features
+
+- Added clipboard Copy/Move/Paste flow with icon-only Paste action and multi-item support.
+- Added paste conflict resolution dialog with overwrite, skip, overwrite if source is newer, overwrite if different size, and overwrite if newer or different size policies.
+- Applied conflict policies recursively for folders, including skip counts in task status and completion notifications.
+- Background copy prefers `rsync` with progress and falls back to the internal copy engine; cross-device moves fall back to copy plus source removal.
+- Added topbar Back/Forward history buttons with disabled states and persisted navigation history.
+- Added search clear button, editor/view Close button, back/forward navigation, and keyboard-friendly conflict modal controls.
+- Added server-side file permission flags, read-only descendant protection, and machine-readable API error codes.
+- Added Linux installation guide, GitHub release binary installer, version bump script, release documentation, and README screenshots.
+- Improved action icon layout with file-only Edit/View actions first so common actions align across rows.
+- Kept unavailable toolbar buttons visible and disabled instead of hiding them to prevent UI jumps.
+
+### Bug Fixes
+
+- Fixed mobile list view where the Last Modified header was cut off and rows were misaligned.
+- Restricted recursive delete/move operations when a directory subtree contains paths with stricter permissions.
+- Closed symlink ACL authorization bypasses and hardened path containment checks.
+- Bound digest auth to request target and rejected nonce replays; refreshed stale digest nonces.
+- Fixed CORS response handling, 304 cache header preservation, suffix range serving, and WebDAV MOVE `Overwrite` handling.
+- Enforced `index.html` permissions in render modes and rejected unsupported `PROPFIND Depth: infinity`.
+- Exposed per-entry permissions in directory listings and strong file ETags in `PROPFIND` and JSON responses.
+- Supported conditional request headers across WebDAV methods and prevented blank pages with Cloudflare Rocket Loader.
+- Improved error handling for recursive copy/move and skipped conflict entries.
+
 ## [0.47.0] - 2026-10-17
 
 ### Features

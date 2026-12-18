@@ -6,6 +6,7 @@ mod http_utils;
 mod logger;
 mod noscript;
 mod server;
+mod tasks;
 mod utils;
 
 #[macro_use]

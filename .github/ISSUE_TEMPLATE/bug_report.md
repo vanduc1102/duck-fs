@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Create a report to help us improve 
+about: Create a report to help us improve
 ---
 
 **Problem**
@@ -9,7 +9,7 @@ about: Create a report to help us improve
 
 **Configuration**
 
-<!-- Please specify the Dufs command-line arguments or configuration used. -->
+<!-- Please specify the duck-fs command-line arguments or configuration used. -->
 
 <!-- If the issue is related to authentication/permissions, include auth configurations while concealing sensitive information (e.g., passwords). -->
 
@@ -22,7 +22,8 @@ about: Create a report to help us improve
 <!-- If applicable, add screenshots or videos that help illustrate the issue, especially for WebUI problems. -->
 
 **Environment Information**
- - Dufs version:
- - Browser/Webdav info:
- - OS info:
- - Proxy server (if any):  <!-- e.g. nginx, cloudflare -->
+
+- duck-fs version:
+- Browser/Webdav info:
+- OS info:
+- Proxy server (if any): <!-- e.g. nginx, cloudflare -->

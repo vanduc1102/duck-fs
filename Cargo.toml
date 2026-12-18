@@ -1,11 +1,11 @@
 [package]
-name = "dufs"
+name = "duck-fs"
 version = "0.47.0"
 edition = "2021"
 authors = ["sigoden <sigoden@gmail.com>"]
-description = "Dufs is a distinctive utility file server"
+description = "duck-fs is a distinctive utility file server"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/sigoden/dufs"
+repository = "https://github.com/vanduc1102/duck-fs"
 categories = ["command-line-utilities", "web-programming::http-server"]
 keywords = ["static", "file", "server", "webdav", "cli"]
 
@@ -13,18 +13,34 @@ keywords = ["static", "file", "server", "webdav", "cli"]
 clap = { version = "4.6", features = ["wrap_help", "env"] }
 clap_complete = "4.6"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "signal", "net"]}
-tokio-util = { version = "0.7",  features = ["io-util", "compat"] }
+tokio = { version = "1", features = [
+    "rt-multi-thread",
+    "macros",
+    "fs",
+    "io-util",
+    "signal",
+    "net",
+    "process",
+    "sync",
+    "time",
+] }
+tokio-util = { version = "0.7", features = ["io-util", "compat"] }
 hyper = { version = "1", features = ["http1", "server"] }
 percent-encoding = "2.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+futures-util = { version = "0.3", default-features = false, features = [
+    "alloc",
+] }
 async-deflate-zip = "0.5"
 headers = "0.4"
 mime_guess = "2.0"
 if-addrs = "0.15"
-tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["ring", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", optional = true, default-features = false, features = [
+    "ring",
+    "tls12",
+    "logging",
+] }
 md5 = "0.8"
 lazy_static = "1.5"
 uuid = { version = "1.28", features = ["v4", "fast-rng"] }
@@ -41,7 +57,9 @@ anyhow = "1.0"
 chardetng = "1.0"
 glob = "0.3"
 indexmap = "2.14"
-serde-saphyr = { version = "2", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "2", default-features = false, features = [
+    "deserialize",
+] }
 sha-crypt = "0.6"
 base64 = "0.23"
 smart-default = "0.7"
@@ -60,7 +78,11 @@ tls = ["tokio-rustls"]
 
 [dev-dependencies]
 assert_cmd = "2"
-reqwest = { version = "0.13", features = ["blocking", "multipart", "rustls"], default-features = false }
+reqwest = { version = "0.13", features = [
+    "blocking",
+    "multipart",
+    "rustls",
+], default-features = false }
 assert_fs = "1"
 port_check = "0.3"
 rstest = "0.27.0"

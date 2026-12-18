@@ -14,7 +14,7 @@ use crate::http_logger::HttpLogger;
 use crate::utils::{encode_uri, is_ipv6_available};
 
 pub fn build_cli() -> Command {
-    let app = Command::new(env!("CARGO_CRATE_NAME"))
+    let app = Command::new(env!("CARGO_PKG_NAME"))
         .version(env!("CARGO_PKG_VERSION"))
         .author(env!("CARGO_PKG_AUTHORS"))
         .about(concat!(
@@ -24,14 +24,14 @@ pub fn build_cli() -> Command {
         ))
         .arg(
             Arg::new("serve-path")
-                .env("DUFS_SERVE_PATH")
+                .env("DUCK_FS_SERVE_PATH")
 				.hide_env(true)
                 .value_parser(value_parser!(PathBuf))
                 .help("Specific path to serve [default: .]"),
         )
         .arg(
             Arg::new("config")
-                .env("DUFS_CONFIG")
+                .env("DUCK_FS_CONFIG")
 				.hide_env(true)
                 .short('c')
                 .long("config")
@@ -41,7 +41,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("bind")
-                .env("DUFS_BIND")
+                .env("DUCK_FS_BIND")
 				.hide_env(true)
                 .short('b')
                 .long("bind")
@@ -52,7 +52,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("port")
-                .env("DUFS_PORT")
+                .env("DUCK_FS_PORT")
 				.hide_env(true)
                 .short('p')
                 .long("port")
@@ -62,7 +62,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("path-prefix")
-                .env("DUFS_PATH_PREFIX")
+                .env("DUCK_FS_PATH_PREFIX")
 				.hide_env(true)
                 .long("path-prefix")
                 .value_name("path")
@@ -70,7 +70,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("hidden")
-                .env("DUFS_HIDDEN")
+                .env("DUCK_FS_HIDDEN")
 				.hide_env(true)
                 .long("hidden")
                 .action(ArgAction::Append)
@@ -80,7 +80,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("auth")
-                .env("DUFS_AUTH")
+                .env("DUCK_FS_AUTH")
 				.hide_env(true)
                 .short('a')
                 .long("auth")
@@ -91,7 +91,7 @@ pub fn build_cli() -> Command {
         .arg(
             Arg::new("auth-method")
                 .hide(true)
-                .env("DUFS_AUTH_METHOD")
+                .env("DUCK_FS_AUTH_METHOD")
 				.hide_env(true)
                 .long("auth-method")
                 .help("Select auth method")
@@ -101,7 +101,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("allow-all")
-                .env("DUFS_ALLOW_ALL")
+                .env("DUCK_FS_ALLOW_ALL")
 				.hide_env(true)
                 .short('A')
                 .long("allow-all")
@@ -110,7 +110,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("allow-upload")
-                .env("DUFS_ALLOW_UPLOAD")
+                .env("DUCK_FS_ALLOW_UPLOAD")
 				.hide_env(true)
                 .long("allow-upload")
                 .action(ArgAction::SetTrue)
@@ -118,7 +118,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("allow-delete")
-                .env("DUFS_ALLOW_DELETE")
+                .env("DUCK_FS_ALLOW_DELETE")
 				.hide_env(true)
                 .long("allow-delete")
                 .action(ArgAction::SetTrue)
@@ -126,7 +126,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("allow-search")
-                .env("DUFS_ALLOW_SEARCH")
+                .env("DUCK_FS_ALLOW_SEARCH")
 				.hide_env(true)
                 .long("allow-search")
                 .action(ArgAction::SetTrue)
@@ -134,7 +134,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("allow-symlink")
-                .env("DUFS_ALLOW_SYMLINK")
+                .env("DUCK_FS_ALLOW_SYMLINK")
 				.hide_env(true)
                 .long("allow-symlink")
                 .action(ArgAction::SetTrue)
@@ -142,7 +142,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("allow-archive")
-                .env("DUFS_ALLOW_ARCHIVE")
+                .env("DUCK_FS_ALLOW_ARCHIVE")
 				.hide_env(true)
                 .long("allow-archive")
                 .action(ArgAction::SetTrue)
@@ -150,7 +150,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("allow-hash")
-                .env("DUFS_ALLOW_HASH")
+                .env("DUCK_FS_ALLOW_HASH")
                 .hide_env(true)
                 .long("allow-hash")
                 .action(ArgAction::SetTrue)
@@ -158,7 +158,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("enable-cors")
-                .env("DUFS_ENABLE_CORS")
+                .env("DUCK_FS_ENABLE_CORS")
 				.hide_env(true)
                 .long("enable-cors")
                 .action(ArgAction::SetTrue)
@@ -166,7 +166,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("render-index")
-                .env("DUFS_RENDER_INDEX")
+                .env("DUCK_FS_RENDER_INDEX")
 				.hide_env(true)
                 .long("render-index")
                 .action(ArgAction::SetTrue)
@@ -174,7 +174,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("render-try-index")
-                .env("DUFS_RENDER_TRY_INDEX")
+                .env("DUCK_FS_RENDER_TRY_INDEX")
 				.hide_env(true)
                 .long("render-try-index")
                 .action(ArgAction::SetTrue)
@@ -182,7 +182,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("render-spa")
-                .env("DUFS_RENDER_SPA")
+                .env("DUCK_FS_RENDER_SPA")
 				.hide_env(true)
                 .long("render-spa")
                 .action(ArgAction::SetTrue)
@@ -190,7 +190,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("assets")
-                .env("DUFS_ASSETS")
+                .env("DUCK_FS_ASSETS")
 				.hide_env(true)
                 .long("assets")
                 .help("Set the path to the assets directory for overriding the built-in assets")
@@ -199,7 +199,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("log-format")
-                .env("DUFS_LOG_FORMAT")
+                .env("DUCK_FS_LOG_FORMAT")
                 .hide_env(true)
                 .long("log-format")
                 .value_name("format")
@@ -207,7 +207,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("log-file")
-                .env("DUFS_LOG_FILE")
+                .env("DUCK_FS_LOG_FILE")
                 .hide_env(true)
                 .long("log-file")
                 .value_name("file")
@@ -216,7 +216,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("compress")
-                .env("DUFS_COMPRESS")
+                .env("DUCK_FS_COMPRESS")
                 .hide_env(true)
                 .value_parser(clap::builder::EnumValueParser::<Compress>::new())
                 .long("compress")
@@ -235,7 +235,7 @@ pub fn build_cli() -> Command {
     let app = app
         .arg(
             Arg::new("tls-cert")
-                .env("DUFS_TLS_CERT")
+                .env("DUCK_FS_TLS_CERT")
                 .hide_env(true)
                 .long("tls-cert")
                 .value_name("path")
@@ -244,7 +244,7 @@ pub fn build_cli() -> Command {
         )
         .arg(
             Arg::new("tls-key")
-                .env("DUFS_TLS_KEY")
+                .env("DUCK_FS_TLS_KEY")
                 .hide_env(true)
                 .long("tls-key")
                 .value_name("path")

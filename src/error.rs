@@ -5,7 +5,7 @@ use hyper::header::HeaderValue;
 use hyper::StatusCode;
 
 /// Response header carrying the machine-readable error reason.
-pub const ERROR_CODE_HEADER: &str = "x-dufs-error-code";
+pub const ERROR_CODE_HEADER: &str = "x-duck-fs-error-code";
 
 /// Machine-readable reason for an error response.
 ///
@@ -14,16 +14,17 @@ pub const ERROR_CODE_HEADER: &str = "x-dufs-error-code";
 /// server both return 403). Clients can tell them apart through
 /// [`ERROR_CODE_HEADER`].
 ///
-/// Error codes are intended for the dufs web UI and HTTP API clients. They are
+/// Error codes are intended for the duck-fs web UI and HTTP API clients. They are
 /// **not applicable to WebDAV responses**, which report errors through DAV XML
 /// error bodies as defined by RFC 4918.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DufsErrorCode {
+pub enum DuckFsErrorCode {
     // 400
     InvalidPath,
     InvalidUploadOffset,
     InvalidDepth,
     InvalidDestination,
+    InvalidTask,
     // 403
     Forbidden,
     ReadonlyDescendant,
@@ -34,6 +35,7 @@ pub enum DufsErrorCode {
     InternalError,
     // 404
     ArchiveDisabled,
+    TaskNotFound,
     // 405
     MissingUploadOffset,
     AlreadyExists,
@@ -41,17 +43,20 @@ pub enum DufsErrorCode {
     // 412
     PreconditionFailed,
     DestinationExists,
+    // 429
+    TooManyTasks,
 }
 
-impl DufsErrorCode {
+impl DuckFsErrorCode {
     /// Value of the [`ERROR_CODE_HEADER`] response header.
     pub const fn as_str(self) -> &'static str {
-        use DufsErrorCode::*;
+        use DuckFsErrorCode::*;
         match self {
             InvalidPath => "invalid-path",
             InvalidUploadOffset => "invalid-upload-offset",
             InvalidDepth => "invalid-depth",
             InvalidDestination => "invalid-destination",
+            InvalidTask => "invalid-task",
             Forbidden => "forbidden",
             ReadonlyDescendant => "readonly-descendant",
             UploadDisabled => "upload-disabled",
@@ -60,38 +65,42 @@ impl DufsErrorCode {
             IsADirectory => "is-a-directory",
             InternalError => "internal-error",
             ArchiveDisabled => "archive-disabled",
+            TaskNotFound => "task-not-found",
             MissingUploadOffset => "missing-upload-offset",
             AlreadyExists => "already-exists",
             MethodNotAllowed => "method-not-allowed",
             PreconditionFailed => "precondition-failed",
             DestinationExists => "destination-exists",
+            TooManyTasks => "too-many-tasks",
         }
     }
 
     pub const fn status(self) -> StatusCode {
-        use DufsErrorCode::*;
+        use DuckFsErrorCode::*;
         match self {
-            InvalidPath | InvalidUploadOffset | InvalidDepth | InvalidDestination => {
+            InvalidPath | InvalidUploadOffset | InvalidDepth | InvalidDestination | InvalidTask => {
                 StatusCode::BAD_REQUEST
             }
             Forbidden | ReadonlyDescendant | UploadDisabled | DeleteDisabled | HashDisabled
             | IsADirectory | InternalError => StatusCode::FORBIDDEN,
-            ArchiveDisabled => StatusCode::NOT_FOUND,
+            ArchiveDisabled | TaskNotFound => StatusCode::NOT_FOUND,
             MissingUploadOffset | AlreadyExists | MethodNotAllowed => {
                 StatusCode::METHOD_NOT_ALLOWED
             }
             PreconditionFailed | DestinationExists => StatusCode::PRECONDITION_FAILED,
+            TooManyTasks => StatusCode::TOO_MANY_REQUESTS,
         }
     }
 
     /// Default human-readable body. An empty string means no body.
     pub const fn message(self) -> &'static str {
-        use DufsErrorCode::*;
+        use DuckFsErrorCode::*;
         match self {
             InvalidPath => "Invalid Path",
             InvalidUploadOffset => "Invalid X-Update-Range Header",
             InvalidDepth => "Invalid depth: only 0 and 1 are allowed.",
             InvalidDestination => "Invalid Destination",
+            InvalidTask => "Invalid Task Request",
             Forbidden => "Forbidden",
             ReadonlyDescendant => "Forbidden: the target directory contains read-only entries",
             UploadDisabled => "Forbidden: upload is disabled",
@@ -100,9 +109,11 @@ impl DufsErrorCode {
             IsADirectory => "Forbidden: target is a directory",
             InternalError => "Forbidden: failed to access the directory",
             ArchiveDisabled => "Not Found",
+            TaskNotFound => "Task Not Found",
             MissingUploadOffset => "",
             AlreadyExists => "Already exists",
             MethodNotAllowed | PreconditionFailed | DestinationExists => "",
+            TooManyTasks => "Too many background tasks are already pending",
         }
     }
 
@@ -129,12 +140,13 @@ mod tests {
 
     #[test]
     fn codes_are_unique() {
-        use DufsErrorCode::*;
-        const ALL: [DufsErrorCode; 17] = [
+        use DuckFsErrorCode::*;
+        const ALL: [DuckFsErrorCode; 20] = [
             InvalidPath,
             InvalidUploadOffset,
             InvalidDepth,
             InvalidDestination,
+            InvalidTask,
             Forbidden,
             ReadonlyDescendant,
             UploadDisabled,
@@ -143,11 +155,13 @@ mod tests {
             IsADirectory,
             InternalError,
             ArchiveDisabled,
+            TaskNotFound,
             MissingUploadOffset,
             AlreadyExists,
             MethodNotAllowed,
             PreconditionFailed,
             DestinationExists,
+            TooManyTasks,
         ];
         let mut codes = std::collections::HashSet::new();
         for code in ALL {

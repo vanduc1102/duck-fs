@@ -33,10 +33,26 @@ duck-fs is a distinctive utility file server that supports static serving, uploa
 
 ## Install
 
+### Download binary from GitHub (Linux)
+
+Install the prebuilt Linux binary directly from GitHub Releases:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/improve-ui/scripts/install-linux.sh | sudo bash
+```
+
+See the [Linux installation guide](docs/linux-install.md) for manual downloads, ARM targets, release publishing, and building from source.
+
 ### With cargo
 
-```
+```sh
 cargo install duck-fs
+```
+
+Install directly from the public GitHub repository (latest `improve-ui` branch):
+
+```sh
+cargo install --git https://github.com/vanduc1102/duck-fs --branch improve-ui --locked --force
 ```
 
 ### With docker

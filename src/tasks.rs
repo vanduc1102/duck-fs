@@ -14,6 +14,7 @@ use anyhow::{anyhow, Context, Result};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
+use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
@@ -44,6 +45,23 @@ pub enum TaskAction {
     Move,
 }
 
+/// How copy/move tasks treat destinations that already exist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ConflictPolicy {
+    /// Replace existing destinations.
+    #[default]
+    Overwrite,
+    /// Keep existing destinations and copy/move only missing entries.
+    Skip,
+    /// Replace only when the source was modified more recently.
+    Newer,
+    /// Replace only when source and destination sizes differ.
+    DifferentSize,
+    /// Replace when the source is newer or its size differs.
+    NewerOrDifferentSize,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TaskStatus {
@@ -67,6 +85,7 @@ pub struct TaskSnapshot {
     pub action: TaskAction,
     pub source: String,
     pub destination: String,
+    pub conflict: ConflictPolicy,
     pub status: TaskStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engine: Option<&'static str>,
@@ -74,6 +93,7 @@ pub struct TaskSnapshot {
     pub bytes_total: u64,
     pub files_done: u64,
     pub files_total: u64,
+    pub skipped: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub percent: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -95,6 +115,7 @@ pub struct TaskSpec {
     pub destination_abs: PathBuf,
     /// Authenticated user that created the task, or `None` for anonymous access.
     pub owner: Option<String>,
+    pub conflict: ConflictPolicy,
 }
 
 #[derive(Default)]
@@ -105,6 +126,7 @@ struct TaskState {
     bytes_total: u64,
     files_done: u64,
     files_total: u64,
+    skipped: u64,
     percent: Option<u8>,
     error: Option<String>,
     started_at: Option<u64>,
@@ -116,6 +138,7 @@ pub struct Task {
     pub action: TaskAction,
     pub source: String,
     pub destination: String,
+    pub conflict: ConflictPolicy,
     source_abs: PathBuf,
     destination_abs: PathBuf,
     owner: Option<String>,
@@ -131,6 +154,7 @@ impl Task {
             action: spec.action,
             source: spec.source,
             destination: spec.destination,
+            conflict: spec.conflict,
             source_abs: spec.source_abs,
             destination_abs: spec.destination_abs,
             owner: spec.owner,
@@ -151,12 +175,14 @@ impl Task {
             action: self.action,
             source: self.source.clone(),
             destination: self.destination.clone(),
+            conflict: self.conflict,
             status: state.status.unwrap_or(TaskStatus::Queued),
             engine: state.engine,
             bytes_done: state.bytes_done,
             bytes_total: state.bytes_total,
             files_done: state.files_done,
             files_total: state.files_total,
+            skipped: state.skipped,
             percent: state.percent,
             error: state.error.clone(),
             created_at: self.created_at,
@@ -227,6 +253,15 @@ impl Task {
         if state.bytes_total == 0 {
             state.percent = percent_of(state.files_done, state.files_total);
         }
+    }
+
+    fn add_skipped(&self, files: u64, bytes: u64) {
+        let mut state = self.state();
+        state.skipped = state.skipped.saturating_add(files);
+        state.bytes_done = state.bytes_done.saturating_add(bytes);
+        state.files_done = state.files_done.saturating_add(files);
+        state.percent = percent_of(state.bytes_done, state.bytes_total)
+            .or_else(|| percent_of(state.files_done, state.files_total));
     }
 
     fn set_files(&self, done: u64, total: u64) {
@@ -357,7 +392,8 @@ impl TaskManager {
             .await
             .with_context(|| format!("source {} is not readable", task.source))?;
         let is_dir = meta.is_dir();
-        let dest_existed = tokio::fs::symlink_metadata(&dst).await.is_ok();
+        let dest_meta = tokio::fs::symlink_metadata(&dst).await.ok();
+        let dest_existed = dest_meta.is_some();
 
         if let Some(parent) = dst.parent() {
             tokio::fs::create_dir_all(parent)
@@ -366,6 +402,12 @@ impl TaskManager {
         }
 
         if task.action == TaskAction::Move {
+            if let Some(dest_meta) = dest_meta.as_ref() {
+                if !conflict_allows_overwrite(task, &meta, dest_meta) {
+                    task.add_skipped(1, copied_entry_bytes(&meta));
+                    return Ok(());
+                }
+            }
             task.set_running(Some("rename"));
             match tokio::fs::rename(&src, &dst).await {
                 Ok(()) => return Ok(()),
@@ -374,18 +416,23 @@ impl TaskManager {
             }
         }
         if is_dir {
+            if let Some(dest_meta) = dest_meta.as_ref() {
+                if !dest_meta.is_dir() && task.conflict != ConflictPolicy::Overwrite {
+                    task.add_skipped(1, 0);
+                    return Ok(());
+                }
+            }
             tokio::fs::create_dir_all(&dst)
                 .await
                 .with_context(|| format!("failed to create {}", dst.display()))?;
-        } else if tokio::fs::metadata(&dst)
-            .await
-            .map(|meta| meta.is_dir())
-            .unwrap_or_default()
+        } else if dest_meta.as_ref().is_some_and(|meta| meta.is_dir())
+            && task.conflict == ConflictPolicy::Overwrite
         {
             return Err(anyhow!("destination is a directory"));
         }
 
-        let result = if self.rsync {
+        let use_rsync = self.rsync && task.conflict == ConflictPolicy::Overwrite;
+        let result = if use_rsync {
             task.set_running(Some("rsync"));
             match run_rsync(task, &src, &dst, is_dir).await {
                 Ok(()) => Ok(()),
@@ -606,13 +653,82 @@ fn copy_entry<'a>(task: &'a Task, src: &'a Path, dst: &'a Path) -> CopyFuture<'a
         }
         let meta = tokio::fs::symlink_metadata(src).await?;
         if meta.is_dir() {
+            if let Ok(dest_meta) = tokio::fs::symlink_metadata(dst).await {
+                if !dest_meta.is_dir() {
+                    if task.conflict == ConflictPolicy::Overwrite {
+                        return Err(anyhow!("destination is not a directory"));
+                    }
+                    task.add_skipped(1, 0);
+                    return Ok(());
+                }
+            }
             copy_dir(task, src, dst).await
-        } else if meta.is_symlink() {
-            copy_symlink(task, src, dst).await
         } else {
-            copy_file(task, src, dst).await
+            if let Ok(dest_meta) = tokio::fs::symlink_metadata(dst).await {
+                if dest_meta.is_dir() {
+                    if task.conflict == ConflictPolicy::Overwrite {
+                        return Err(anyhow!("destination is a directory"));
+                    }
+                    task.add_skipped(1, copied_entry_bytes(&meta));
+                    return Ok(());
+                }
+                if !conflict_allows_overwrite(task, &meta, &dest_meta) {
+                    task.add_skipped(1, copied_entry_bytes(&meta));
+                    return Ok(());
+                }
+            }
+            if meta.is_symlink() {
+                copy_symlink(task, src, dst).await
+            } else {
+                copy_file(task, src, dst).await
+            }
         }
     })
+}
+
+fn copied_entry_bytes(meta: &Metadata) -> u64 {
+    if meta.is_file() {
+        meta.len()
+    } else {
+        0
+    }
+}
+
+fn conflict_allows_overwrite(task: &Task, src_meta: &Metadata, dst_meta: &Metadata) -> bool {
+    match task.conflict {
+        ConflictPolicy::Overwrite => true,
+        ConflictPolicy::Skip => false,
+        ConflictPolicy::Newer => {
+            same_entry_kind(src_meta, dst_meta) && is_source_newer(src_meta, dst_meta)
+        }
+        ConflictPolicy::DifferentSize => {
+            same_entry_kind(src_meta, dst_meta) && source_size_differs(src_meta, dst_meta)
+        }
+        ConflictPolicy::NewerOrDifferentSize => {
+            same_entry_kind(src_meta, dst_meta)
+                && (is_source_newer(src_meta, dst_meta) || source_size_differs(src_meta, dst_meta))
+        }
+    }
+}
+
+fn same_entry_kind(src_meta: &Metadata, dst_meta: &Metadata) -> bool {
+    src_meta.is_dir() == dst_meta.is_dir()
+}
+
+fn is_source_newer(src_meta: &Metadata, dst_meta: &Metadata) -> bool {
+    let src_time = src_meta
+        .modified()
+        .ok()
+        .or_else(|| src_meta.created().ok());
+    let dst_time = dst_meta
+        .modified()
+        .ok()
+        .or_else(|| dst_meta.created().ok());
+    matches!((src_time, dst_time), (Some(src), Some(dst)) if src > dst)
+}
+
+fn source_size_differs(src_meta: &Metadata, dst_meta: &Metadata) -> bool {
+    !src_meta.is_dir() && !dst_meta.is_dir() && src_meta.len() != dst_meta.len()
 }
 
 fn copy_dir<'a>(task: &'a Task, src: &'a Path, dst: &'a Path) -> CopyFuture<'a> {

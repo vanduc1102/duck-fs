@@ -4,7 +4,9 @@ use crate::auth::{www_authenticate, AccessControl, AccessPaths, AccessPerm, Entr
 use crate::error::DuckFsErrorCode;
 use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream};
 use crate::noscript::{detect_noscript, generate_noscript_html};
-use crate::tasks::{TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH};
+use crate::tasks::{
+    ConflictPolicy, TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH,
+};
 use crate::utils::{
     decode_uri, encode_uri, get_file_name, glob, join_within, parse_range, try_get_file_name,
 };
@@ -81,6 +83,8 @@ struct TaskRequest {
     action: TaskAction,
     source: String,
     destination: String,
+    #[serde(default)]
+    conflict: ConflictPolicy,
 }
 
 impl Server {
@@ -831,7 +835,10 @@ impl Server {
             return Ok(());
         };
         if let Ok(dest_meta) = fs::symlink_metadata(&dest_abs).await {
-            if input.action == TaskAction::Copy && !self.args.allow_delete {
+            if input.action == TaskAction::Copy
+                && input.conflict != ConflictPolicy::Skip
+                && !self.args.allow_delete
+            {
                 DuckFsErrorCode::DeleteDisabled.respond(res);
                 return Ok(());
             }
@@ -858,6 +865,7 @@ impl Server {
             source_abs,
             destination_abs: dest_abs,
             owner: user,
+            conflict: input.conflict,
         };
         let Some(task) = self.tasks.create(spec) else {
             DuckFsErrorCode::TooManyTasks.respond(res);
@@ -1383,7 +1391,7 @@ impl Server {
             }
             res.headers_mut().insert(
                 "cache-control",
-                HeaderValue::from_static("public, max-age=31536000, immutable"),
+                HeaderValue::from_static("no-cache"),
             );
             res.headers_mut().insert(
                 "x-content-type-options",

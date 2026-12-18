@@ -5,8 +5,9 @@ use fixtures::{server, Error, TestServer};
 use reqwest::StatusCode;
 use rstest::rstest;
 use serde_json::{json, Value};
+use std::path::Path;
 use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 fn tasks_url(server: &TestServer) -> String {
     format!("{}__duck-fs__/tasks", server.url())
@@ -18,11 +19,25 @@ fn create_task(
     source: &str,
     destination: &str,
 ) -> Result<reqwest::blocking::Response, Error> {
-    let body = serde_json::to_string(&json!({
+    create_task_with_conflict(server, action, source, destination, None)
+}
+
+fn create_task_with_conflict(
+    server: &TestServer,
+    action: &str,
+    source: &str,
+    destination: &str,
+    conflict: Option<&str>,
+) -> Result<reqwest::blocking::Response, Error> {
+    let mut payload = json!({
         "action": action,
         "source": source,
         "destination": destination,
-    }))?;
+    });
+    if let Some(conflict) = conflict {
+        payload["conflict"] = json!(conflict);
+    }
+    let body = serde_json::to_string(&payload)?;
     Ok(reqwest::blocking::Client::new()
         .post(tasks_url(server))
         .header("Content-Type", "application/json")
@@ -53,7 +68,17 @@ fn create_and_wait(
     source: &str,
     destination: &str,
 ) -> Result<Value, Error> {
-    let resp = create_task(server, action, source, destination)?;
+    create_and_wait_with_conflict(server, action, source, destination, None)
+}
+
+fn create_and_wait_with_conflict(
+    server: &TestServer,
+    action: &str,
+    source: &str,
+    destination: &str,
+    conflict: Option<&str>,
+) -> Result<Value, Error> {
+    let resp = create_task_with_conflict(server, action, source, destination, conflict)?;
     assert_eq!(resp.status(), StatusCode::CREATED);
     let text = resp.text()?;
     let created: Value = serde_json::from_str(&text)?;
@@ -63,8 +88,10 @@ fn create_and_wait(
         if finished["status"] == "completed" {
             assert_eq!(finished["source"], source);
             assert_eq!(finished["destination"], destination);
-            let engine = finished["engine"].as_str().unwrap_or_default();
-            assert!(matches!(engine, "rsync" | "internal" | "rename"));
+            if finished["skipped"].as_u64().unwrap_or(0) == 0 {
+                let engine = finished["engine"].as_str().unwrap_or_default();
+                assert!(matches!(engine, "rsync" | "internal" | "rename"));
+            }
             return Ok(finished);
         }
         return Ok(finished);
@@ -125,6 +152,353 @@ fn task_copy_overwrites_existing(#[with(&["-A"])] server: TestServer) -> Result<
     assert_eq!(finished["status"], "completed");
     let text = reqwest::blocking::get(format!("{}index.html", server.url()))?.text()?;
     assert_eq!(text, "This is test.txt");
+    Ok(())
+}
+
+fn set_mtime(path: &Path, seconds: u64) {
+    let file = std::fs::File::options()
+        .write(true)
+        .open(path)
+        .expect("open file to set mtime");
+    file.set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+        .expect("set mtime");
+}
+
+#[rstest]
+fn task_copy_conflict_skip(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let dst = server.path().join("index.html");
+    let finished =
+        create_and_wait_with_conflict(&server, "copy", "/test.txt", "/index.html", Some("skip"))?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["conflict"], "skip");
+    assert_eq!(finished["skipped"], 1);
+    assert_eq!(std::fs::read_to_string(&dst)?, "This is index.html");
+
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/test.txt",
+        "/copied-new.txt",
+        Some("skip"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 0);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("copied-new.txt"))?,
+        "This is test.txt"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn task_copy_conflict_skip_merges_directory(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    std::fs::create_dir_all(server.path().join("src-tree"))?;
+    std::fs::create_dir_all(server.path().join("dst-tree"))?;
+    std::fs::write(server.path().join("src-tree/new.txt"), "new")?;
+    std::fs::write(server.path().join("src-tree/existing.txt"), "source")?;
+    std::fs::write(server.path().join("dst-tree/existing.txt"), "destination")?;
+    std::fs::write(server.path().join("dst-tree/dest-only.txt"), "keep")?;
+
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/src-tree",
+        "/dst-tree",
+        Some("skip"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 1);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("dst-tree/new.txt"))?,
+        "new"
+    );
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("dst-tree/existing.txt"))?,
+        "destination"
+    );
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("dst-tree/dest-only.txt"))?,
+        "keep"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn task_copy_conflict_newer(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    std::fs::write(server.path().join("newer-src.txt"), "newer content")?;
+    std::fs::write(server.path().join("newer-dst.txt"), "old")?;
+    set_mtime(&server.path().join("newer-dst.txt"), 1_000);
+    set_mtime(&server.path().join("newer-src.txt"), 2_000);
+
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/newer-src.txt",
+        "/newer-dst.txt",
+        Some("newer"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 0);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("newer-dst.txt"))?,
+        "newer content"
+    );
+
+    std::fs::write(server.path().join("older-src.txt"), "older content")?;
+    std::fs::write(server.path().join("older-dst.txt"), "newer destination")?;
+    set_mtime(&server.path().join("older-src.txt"), 1_000);
+    set_mtime(&server.path().join("older-dst.txt"), 2_000);
+
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/older-src.txt",
+        "/older-dst.txt",
+        Some("newer"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 1);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("older-dst.txt"))?,
+        "newer destination"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn task_copy_conflict_different_size(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    std::fs::write(server.path().join("same-src.txt"), "aaaa")?;
+    std::fs::write(server.path().join("same-dst.txt"), "bbbb")?;
+    std::fs::write(server.path().join("diff-src.txt"), "longer content")?;
+    std::fs::write(server.path().join("diff-dst.txt"), "x")?;
+
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/same-src.txt",
+        "/same-dst.txt",
+        Some("different-size"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["conflict"], "different-size");
+    assert_eq!(finished["skipped"], 1);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("same-dst.txt"))?,
+        "bbbb"
+    );
+
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/diff-src.txt",
+        "/diff-dst.txt",
+        Some("different-size"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 0);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("diff-dst.txt"))?,
+        "longer content"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn task_copy_conflict_newer_or_different_size(
+    #[with(&["-A"])] server: TestServer,
+) -> Result<(), Error> {
+    // Older source with a different size is overwritten.
+    std::fs::write(server.path().join("smart-src.txt"), "different size")?;
+    std::fs::write(server.path().join("smart-dst.txt"), "old")?;
+    set_mtime(&server.path().join("smart-src.txt"), 1_000);
+    set_mtime(&server.path().join("smart-dst.txt"), 2_000);
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/smart-src.txt",
+        "/smart-dst.txt",
+        Some("newer-or-different-size"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 0);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("smart-dst.txt"))?,
+        "different size"
+    );
+
+    // Newer source with the same size is overwritten.
+    std::fs::write(server.path().join("smart2-src.txt"), "aaaa")?;
+    std::fs::write(server.path().join("smart2-dst.txt"), "bbbb")?;
+    set_mtime(&server.path().join("smart2-src.txt"), 2_000);
+    set_mtime(&server.path().join("smart2-dst.txt"), 1_000);
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/smart2-src.txt",
+        "/smart2-dst.txt",
+        Some("newer-or-different-size"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 0);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("smart2-dst.txt"))?,
+        "aaaa"
+    );
+
+    // Same size and not newer is skipped.
+    std::fs::write(server.path().join("smart3-src.txt"), "aaaa")?;
+    std::fs::write(server.path().join("smart3-dst.txt"), "bbbb")?;
+    set_mtime(&server.path().join("smart3-src.txt"), 1_000);
+    set_mtime(&server.path().join("smart3-dst.txt"), 2_000);
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/smart3-src.txt",
+        "/smart3-dst.txt",
+        Some("newer-or-different-size"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 1);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("smart3-dst.txt"))?,
+        "bbbb"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn task_copy_conflict_smart_merges_directory(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    std::fs::create_dir_all(server.path().join("cond-src/sub"))?;
+    std::fs::create_dir_all(server.path().join("cond-dst"))?;
+    std::fs::write(server.path().join("cond-src/new.txt"), "newer src")?;
+    std::fs::write(server.path().join("cond-dst/new.txt"), "older dst")?;
+    std::fs::write(server.path().join("cond-src/size.txt"), "longer src")?;
+    std::fs::write(server.path().join("cond-dst/size.txt"), "x")?;
+    std::fs::write(server.path().join("cond-src/old.txt"), "aaaa")?;
+    std::fs::write(server.path().join("cond-dst/old.txt"), "bbbb")?;
+    std::fs::write(server.path().join("cond-src/sub/nested.txt"), "nested")?;
+    std::fs::write(server.path().join("cond-dst/extra.txt"), "keep")?;
+    set_mtime(&server.path().join("cond-src/new.txt"), 2_000);
+    set_mtime(&server.path().join("cond-dst/new.txt"), 1_000);
+    set_mtime(&server.path().join("cond-src/size.txt"), 1_000);
+    set_mtime(&server.path().join("cond-dst/size.txt"), 2_000);
+    set_mtime(&server.path().join("cond-src/old.txt"), 1_000);
+    set_mtime(&server.path().join("cond-dst/old.txt"), 2_000);
+
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "copy",
+        "/cond-src",
+        "/cond-dst",
+        Some("newer-or-different-size"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 1);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("cond-dst/new.txt"))?,
+        "newer src"
+    );
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("cond-dst/size.txt"))?,
+        "longer src"
+    );
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("cond-dst/old.txt"))?,
+        "bbbb"
+    );
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("cond-dst/sub/nested.txt"))?,
+        "nested"
+    );
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("cond-dst/extra.txt"))?,
+        "keep"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn task_move_conflict_newer(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    std::fs::write(server.path().join("move-newer-src.txt"), "newer")?;
+    std::fs::write(server.path().join("move-newer-dst.txt"), "older")?;
+    set_mtime(&server.path().join("move-newer-src.txt"), 2_000);
+    set_mtime(&server.path().join("move-newer-dst.txt"), 1_000);
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "move",
+        "/move-newer-src.txt",
+        "/move-newer-dst.txt",
+        Some("newer"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 0);
+    assert!(!server.path().join("move-newer-src.txt").exists());
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("move-newer-dst.txt"))?,
+        "newer"
+    );
+
+    std::fs::write(server.path().join("move-older-src.txt"), "older")?;
+    std::fs::write(server.path().join("move-older-dst.txt"), "newer")?;
+    set_mtime(&server.path().join("move-older-src.txt"), 1_000);
+    set_mtime(&server.path().join("move-older-dst.txt"), 2_000);
+    let finished = create_and_wait_with_conflict(
+        &server,
+        "move",
+        "/move-older-src.txt",
+        "/move-older-dst.txt",
+        Some("newer"),
+    )?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 1);
+    assert!(server.path().join("move-older-src.txt").exists());
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("move-older-dst.txt"))?,
+        "newer"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn task_move_conflict_skip(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let finished =
+        create_and_wait_with_conflict(&server, "move", "/test.txt", "/index.html", Some("skip"))?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["conflict"], "skip");
+    assert_eq!(finished["skipped"], 1);
+    assert!(server.path().join("test.txt").exists());
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("index.html"))?,
+        "This is index.html"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn task_copy_conflict_skip_allows_upload_only(
+    #[with(&["--allow-upload"])] server: TestServer,
+) -> Result<(), Error> {
+    let finished =
+        create_and_wait_with_conflict(&server, "copy", "/test.txt", "/index.html", Some("skip"))?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 1);
+    assert_eq!(
+        std::fs::read_to_string(server.path().join("index.html"))?,
+        "This is index.html"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn task_invalid_conflict_policy_rejected(
+    #[with(&["-A"])] server: TestServer,
+) -> Result<(), Error> {
+    let resp = create_task_with_conflict(&server, "copy", "/test.txt", "/copied.txt", Some("bogus"))?;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        resp.headers().get("x-duck-fs-error-code").unwrap(),
+        "invalid-task"
+    );
     Ok(())
 }
 

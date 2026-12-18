@@ -60,6 +60,7 @@ fn asset_js(server: TestServer) -> Result<(), Error> {
         resp.headers().get("content-type").unwrap(),
         "application/javascript; charset=UTF-8"
     );
+    assert_eq!(resp.headers().get("cache-control").unwrap(), "no-cache");
     Ok(())
 }
 

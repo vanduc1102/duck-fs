@@ -76,23 +76,41 @@ const IFRAME_FORMATS = [
 const MAX_SUBPATHS_COUNT = 1000;
 const VIEW_STORAGE_KEY = "duck-fs-view-mode";
 const SESSION_FINISHED_KEY = "duck-fs-session-finished";
+const CLIPBOARD_STORAGE_KEY = "duck-fs-clipboard";
 const TASKS_POLL_INTERVAL = 1000;
 
-const ICONS = {
-  dir: `<svg height="16" viewBox="0 0 14 16" width="14"><path fill-rule="evenodd" d="M13 4H7V3c0-.66-.31-1-1-1H1c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1V5c0-.55-.45-1-1-1zM6 4H1V3h5v1z"></path></svg>`,
-  symlinkFile: `<svg height="16" viewBox="0 0 12 16" width="12"><path fill-rule="evenodd" d="M8.5 1H1c-.55 0-1 .45-1 1v12c0 .55.45 1 1 1h10c.55 0 1-.45 1-1V4.5L8.5 1zM11 14H1V2h7l3 3v9zM6 4.5l4 3-4 3v-2c-.98-.02-1.84.22-2.55.7-.71.48-1.19 1.25-1.45 2.3.02-1.64.39-2.88 1.13-3.73.73-.84 1.69-1.27 2.88-1.27v-2H6z"></path></svg>`,
-  symlinkDir: `<svg height="16" viewBox="0 0 14 16" width="14"><path fill-rule="evenodd" d="M13 4H7V3c0-.66-.31-1-1-1H1c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1V5c0-.55-.45-1-1-1zM1 3h5v1H1V3zm6 9v-2c-.98-.02-1.84.22-2.55.7-.71.48-1.19 1.25-1.45 2.3.02-1.64.39-2.88 1.13-3.73C4.86 8.43 5.82 8 7.01 8V6l4 3-4 3H7z"></path></svg>`,
-  file: `<svg height="16" viewBox="0 0 12 16" width="12"><path fill-rule="evenodd" d="M6 5H2V4h4v1zM2 8h7V7H2v1zm0 2h7V9H2v1zm0 2h7v-1H2v1zm10-7.5V14c0 .55-.45 1-1 1H1c-.55 0-1-.45-1-1V2c0-.55.45-1 1-1h7.5L12 4.5zM11 5L8 2H1v12h10V5z"></path></svg>`,
-  download: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a.5.5 0 0 0 1 1h12a.5.5 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg>`,
-  move: `<svg width="16" height="16" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M1.5 1.5A.5.5 0 0 0 1 2v4.8a2.5 2.5 0 0 0 2.5 2.5h9.793l-3.347 3.346a.5.5 0 0 0 .708.708l4.2-4.2a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 8.3H3.5A1.5 1.5 0 0 1 2 6.8V2a.5.5 0 0 0-.5-.5z"/></svg>`,
-  copy: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1v-1z"/><path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h3zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3z"/></svg>`,
-  edit: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/></svg>`,
-  delete: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.854 7.146a.5.5 0 1 0-.708.708L7.293 9l-1.147 1.146a.5.5 0 0 0 .708.708L8 9.707l1.146 1.147a.5.5 0 0 0 .708-.708L8.707 9l1.147-1.146a.5.5 0 0 0-.708-.708L8 8.293 6.854 7.146z"/><path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/></svg>`,
-  view: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zm0 1h8a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1"/></svg>`,
-  check: `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.061L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/></svg>`,
-  error: `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 15A7 7 0 1 0 8 1a7 7 0 0 0 0 14zm-2.354-4.646a.5.5 0 0 1 0-.708L7.293 8 5.646 6.354a.5.5 0 1 1 .708-.708L8 7.293l1.646-1.647a.5.5 0 1 1 .708.708L8.707 8l1.647 1.646a.5.5 0 0 1-.708.708L8 8.707l-1.646 1.647a.5.5 0 0 1-.708 0z"/></svg>`,
-  cancel: `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 15A7 7 0 1 0 8 1a7 7 0 0 0 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/><path d="M4.646 4.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708z"/></svg>`,
+/**
+ * Inline Bootstrap Icons v1.13.2 (MIT) SVG markup.
+ * @param {string} name
+ * @param {string} body
+ * @param {number} [size]
+ */
+function bootstrapIcon(name, body, size = 16) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" fill="currentColor" class="bi bi-${name}" viewBox="0 0 16 16" aria-hidden="true">${body}</svg>`;
 }
+
+const ICONS = {
+  dir: bootstrapIcon("folder-fill", `<path d="M9.828 3h3.982a2 2 0 0 1 1.992 2.181l-.637 7A2 2 0 0 1 13.174 14H2.825a2 2 0 0 1-1.991-1.819l-.637-7a2 2 0 0 1 .342-1.31L.5 3a2 2 0 0 1 2-2h3.672a2 2 0 0 1 1.414.586l.828.828A2 2 0 0 0 9.828 3m-8.322.12q.322-.119.684-.12h5.396l-.707-.707A1 1 0 0 0 6.172 2H2.5a1 1 0 0 0-1 .981z"/>`),
+  symlinkFile: bootstrapIcon("file-earmark-symlink", `<path d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5zm-3 0A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5z"/><g transform="translate(8 8) scale(0.5)"><path d="M4.715 6.542 3.343 7.914a3 3 0 1 0 4.243 4.243l1.828-1.829A3 3 0 0 0 8.586 5.5L8 6.086a1 1 0 0 0-.154.199 2 2 0 0 1 .861 3.337L6.88 11.45a2 2 0 1 1-2.83-2.83l.793-.792a4 4 0 0 1-.128-1.287z"/><path d="M6.586 4.672A3 3 0 0 0 7.414 9.5l.775-.776a2 2 0 0 1-.896-3.346L9.12 3.55a2 2 0 1 1 2.83 2.83l-.793.792c.112.42.155.855.128 1.287l1.372-1.372a3 3 0 1 0-4.243-4.243z"/></g>`),
+  symlinkDir: bootstrapIcon("folder-symlink-fill", `<path d="M13.81 3H9.828a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 6.172 1H2.5a2 2 0 0 0-2 2l.04.87a2 2 0 0 0-.342 1.311l.637 7A2 2 0 0 0 2.826 14h10.348a2 2 0 0 0 1.991-1.819l.637-7A2 2 0 0 0 13.81 3M2.19 3q-.362.002-.683.12L1.5 2.98a1 1 0 0 1 1-.98h3.672a1 1 0 0 1 .707.293L7.586 3zm9.608 5.271-3.182 1.97c-.27.166-.616-.036-.616-.372V9.1s-2.571-.3-4 2.4c.571-4.8 3.143-4.8 4-4.8v-.769c0-.336.346-.538.616-.371l3.182 1.969c.27.166.27.576 0 .742"/>`),
+  file: bootstrapIcon("file-earmark-text", `<path d="M5.5 7a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zM5 9.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m0 2a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5"/><path d="M9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.5zm0 1v2A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z"/>`),
+  download: bootstrapIcon("download", `<path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/>`),
+  move: bootstrapIcon("arrow-left-right", `<path fill-rule="evenodd" d="M1 11.5a.5.5 0 0 0 .5.5h11.793l-3.147 3.146a.5.5 0 0 0 .708.708l4-4a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 11H1.5a.5.5 0 0 0-.5.5m14-7a.5.5 0 0 1-.5.5H2.707l3.147 3.146a.5.5 0 1 1-.708.708l-4-4a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 4H14.5a.5.5 0 0 1 .5.5"/>`),
+  copy: bootstrapIcon("copy", `<path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z"/>`),
+  edit: bootstrapIcon("pencil-square", `<path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"/><path fill-rule="evenodd" d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"/>`),
+  delete: bootstrapIcon("trash", `<path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/>`),
+  view: bootstrapIcon("eye", `<path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z"/><path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0"/>`),
+  check: bootstrapIcon("check-circle-fill", `<path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05"/>`),
+  error: bootstrapIcon("x-circle-fill", `<path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z"/>`),
+  cancel: bootstrapIcon("slash-circle", `<path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/><path d="M11.354 4.646a.5.5 0 0 0-.708 0l-6 6a.5.5 0 0 0 .708.708l6-6a.5.5 0 0 0 0-.708"/>`),
+  upload: bootstrapIcon("upload", `<path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708z"/>`),
+  uploading: bootstrapIcon("arrow-up", `<path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5"/>`),
+  retry: bootstrapIcon("arrow-clockwise", `<path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>`),
+  sort: bootstrapIcon("arrow-down-up", `<path fill-rule="evenodd" d="M11.5 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L11 2.707V14.5a.5.5 0 0 0 .5.5m-7-14a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L4 13.293V1.5a.5.5 0 0 1 .5-.5"/>`, 12),
+  sortAsc: bootstrapIcon("arrow-up", `<path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5"/>`, 12),
+  sortDesc: bootstrapIcon("arrow-down", `<path fill-rule="evenodd" d="M8 1a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L7.5 13.293V1.5A.5.5 0 0 1 8 1"/>`, 12),
+  home: bootstrapIcon("house-door-fill", `<path d="M6.5 14.5v-3.505c0-.245.25-.495.5-.495h2c.25 0 .5.25.5.5v3.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293L8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5"/>`),
+};
 
 /**
  * @type Map<string, Uploader>
@@ -167,8 +185,35 @@ let $taskClearBtn;
  * @type Element
  */
 let $toastContainer;
+/**
+ * @type Element
+ */
+let $selectToggle;
+/**
+ * @type Element
+ */
+let $selectionBar;
+/**
+ * @type Element
+ */
+let $selectAllCheckbox;
+/**
+ * @type Element
+ */
+let $selectionCount;
+/**
+ * @type Element
+ */
+let $selectionDoneBtn;
 
 let viewMode = "list";
+
+/** @type {{ action: "copy" | "move", sources: string[] } | null} */
+let clipboardState = null;
+
+let selectionMode = false;
+/** @type {Set<number>} */
+const selectedIndexes = new Set();
 
 /** @type {TaskSnapshot[]} */
 let allTasks = [];
@@ -232,7 +277,9 @@ async function ready() {
 
   viewMode = loadViewMode();
   sessionFinished = loadSessionFinished();
+  clipboardState = loadClipboard();
   setupTaskUI();
+  setupConflictModal();
   setupThemeWatcher();
 
   window.addEventListener('beforeunload', beforeUnloadHandler);
@@ -309,6 +356,291 @@ function markTaskFinished(id) {
   saveSessionFinished();
 }
 
+function loadClipboard() {
+  try {
+    const raw = sessionStorage.getItem(CLIPBOARD_STORAGE_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (!value || (value.action !== "copy" && value.action !== "move")) return null;
+    const rawSources = Array.isArray(value.sources)
+      ? value.sources
+      : (typeof value.source === "string" ? [value.source] : []);
+    const sources = [];
+    for (const source of rawSources) {
+      if (typeof source !== "string" || !source.startsWith("/")) continue;
+      if (!sources.includes(source)) sources.push(source);
+    }
+    if (sources.length === 0) return null;
+    return { action: value.action, sources };
+  } catch {
+    return null;
+  }
+}
+
+function clipboardSources() {
+  return clipboardState ? clipboardState.sources : [];
+}
+
+function saveClipboard() {
+  try {
+    if (clipboardState && clipboardState.sources.length > 0) {
+      const value = clipboardState.sources.length === 1
+        ? { action: clipboardState.action, source: clipboardState.sources[0] }
+        : { action: clipboardState.action, sources: clipboardState.sources };
+      sessionStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify(value));
+    } else {
+      sessionStorage.removeItem(CLIPBOARD_STORAGE_KEY);
+    }
+  } catch { }
+}
+
+function setClipboard(action, source) {
+  const rawSources = Array.isArray(source) ? source : [source];
+  const sources = [];
+  for (const item of rawSources) {
+    if (typeof item !== "string" || !item.startsWith("/")) continue;
+    if (!sources.includes(item)) sources.push(item);
+  }
+  if (sources.length === 0) {
+    clearClipboard();
+    return;
+  }
+  clipboardState = { action, sources };
+  saveClipboard();
+  updatePasteButton();
+}
+
+function clearClipboard() {
+  clipboardState = null;
+  saveClipboard();
+  updatePasteButton();
+}
+
+function removeClipboardSources(removedSources) {
+  if (!clipboardState) return;
+  const remaining = clipboardState.sources.filter((source) => !removedSources.includes(source));
+  if (remaining.length === 0) {
+    clearClipboard();
+    return;
+  }
+  clipboardState = { action: clipboardState.action, sources: remaining };
+  saveClipboard();
+  updatePasteButton();
+}
+
+function rootPathBaseName(path) {
+  const parts = String(path).split("/").filter((part) => part.length > 0);
+  return parts.length > 0 ? parts[parts.length - 1] : "";
+}
+
+function updatePasteButton() {
+  const $pasteBtn = document.querySelector(".paste");
+  if (!$pasteBtn) return;
+  const isIndex = !!DATA && DATA.kind === "Index";
+  const sources = clipboardSources();
+  const hasClipboard = sources.length > 0;
+  const action = clipboardState?.action === "move" ? "move" : "copy";
+  $pasteBtn.classList.toggle("btn-outline-warning", clipboardState?.action === "move");
+  $pasteBtn.classList.toggle("btn-outline-primary", clipboardState?.action !== "move");
+  const canPaste = isIndex && hasClipboard && !!DATA.allow_upload;
+  if (!canPaste) {
+    $pasteBtn.classList.add("hidden");
+    $pasteBtn.disabled = true;
+    if (!isIndex || !hasClipboard) {
+      $pasteBtn.title = "Nothing to paste. Use Copy or Move on an item first.";
+      $pasteBtn.setAttribute("aria-label", "Paste");
+    } else {
+      $pasteBtn.title = "Cannot paste into a read-only folder";
+      $pasteBtn.setAttribute("aria-label", "Paste");
+    }
+    return;
+  }
+  $pasteBtn.classList.remove("hidden");
+  $pasteBtn.disabled = false;
+  if (sources.length === 1) {
+    const name = rootPathBaseName(sources[0]) || sources[0];
+    $pasteBtn.title = `Paste ${action} of ${sources[0]} into this folder`;
+    $pasteBtn.setAttribute("aria-label", `Paste ${action} ${name}`);
+  } else {
+    $pasteBtn.title = `Paste ${action} of ${sources.length} items into this folder`;
+    $pasteBtn.setAttribute("aria-label", `Paste ${action} ${sources.length} items`);
+  }
+}
+
+function setupPaste() {
+  const $pasteBtn = document.querySelector(".paste");
+  if (!$pasteBtn) return;
+  $pasteBtn.addEventListener("click", pasteClipboard);
+  updatePasteButton();
+}
+
+/* Multiple selection mode */
+
+function setupSelectionMode() {
+  $selectToggle = document.querySelector(".select-toggle");
+  $selectionBar = document.getElementById("selectionBar");
+  $selectAllCheckbox = document.getElementById("selectAllCheckbox");
+  $selectionCount = document.getElementById("selectionCount");
+  $selectionDoneBtn = document.getElementById("selectionDoneBtn");
+  if (!$selectToggle || !$selectionBar || !$selectAllCheckbox || !$selectionDoneBtn) return;
+
+  const hasSelectable = Array.isArray(DATA.paths) &&
+    DATA.paths.some((file) => file && (file.allow_upload || file.allow_delete));
+  if (!hasSelectable) {
+    $selectToggle.classList.add("hidden");
+    return;
+  }
+  $selectToggle.classList.remove("hidden");
+  $selectToggle.addEventListener("click", () => setSelectionMode(!selectionMode));
+  $selectionDoneBtn.addEventListener("click", () => setSelectionMode(false));
+  $selectAllCheckbox.addEventListener("change", () => {
+    selectedIndexes.clear();
+    if ($selectAllCheckbox.checked && DATA.paths) {
+      for (let i = 0; i < DATA.paths.length; i++) {
+        if (DATA.paths[i]) selectedIndexes.add(i);
+      }
+    }
+    syncSelectionDom();
+  });
+  $selectionBar.querySelectorAll("[data-selection-action]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const action = btn.dataset.selectionAction;
+      if (action === "copy") copySelectedPaths();
+      else if (action === "move") moveSelectedPaths();
+      else if (action === "delete") deleteSelectedPaths();
+    });
+  });
+  $pathsTableBody.addEventListener("change", handlePathSelectionChange);
+  $pathsGrid.addEventListener("change", handlePathSelectionChange);
+  $pathsTableBody.addEventListener("click", handlePathSelectionClick);
+  $pathsGrid.addEventListener("click", handlePathSelectionClick);
+  updateSelectionUI();
+}
+
+function selectedEntries() {
+  if (!DATA || !DATA.paths) return [];
+  const entries = [];
+  for (const index of [...selectedIndexes].sort((a, b) => a - b)) {
+    const file = DATA.paths[index];
+    if (file) entries.push({ index, file });
+  }
+  return entries;
+}
+
+function setSelectionMode(enabled) {
+  selectionMode = !!enabled && !!DATA && DATA.kind === "Index";
+  if (!selectionMode) selectedIndexes.clear();
+  const $indexPage = document.querySelector(".index-page");
+  if ($indexPage) $indexPage.classList.toggle("selection-mode", selectionMode);
+  if ($selectionBar) $selectionBar.classList.toggle("hidden", !selectionMode);
+  if ($selectToggle) {
+    $selectToggle.classList.toggle("active", selectionMode);
+    $selectToggle.setAttribute("aria-pressed", selectionMode ? "true" : "false");
+    $selectToggle.title = selectionMode ? "Exit selection mode" : "Select items";
+    $selectToggle.setAttribute("aria-label", selectionMode ? "Exit selection mode" : "Select items");
+  }
+  syncSelectionDom();
+}
+
+function syncSelectionDom() {
+  document.querySelectorAll(".path-select-checkbox").forEach((checkbox) => {
+    const index = Number(checkbox.dataset.pathIndex);
+    const checked = selectedIndexes.has(index);
+    checkbox.checked = checked;
+    const container = checkbox.closest("tr[data-path-index], .path-card[data-path-index]");
+    if (container) container.classList.toggle("selected", checked);
+  });
+  updateSelectionUI();
+}
+
+function handlePathSelectionChange(event) {
+  const checkbox = event.target.closest(".path-select-checkbox");
+  if (!checkbox) return;
+  const index = Number(checkbox.dataset.pathIndex);
+  if (!Number.isInteger(index) || !DATA.paths || !DATA.paths[index]) return;
+  if (checkbox.checked) selectedIndexes.add(index);
+  else selectedIndexes.delete(index);
+  syncSelectionDom();
+}
+
+function handlePathSelectionClick(event) {
+  if (!selectionMode) return;
+  if (event.target.closest(".path-select-checkbox")) return;
+  const container = event.target.closest("tr[data-path-index], .path-card[data-path-index]");
+  if (!container) return;
+  event.preventDefault();
+  const index = Number(container.dataset.pathIndex);
+  if (!Number.isInteger(index) || !DATA.paths || !DATA.paths[index]) return;
+  if (selectedIndexes.has(index)) selectedIndexes.delete(index);
+  else selectedIndexes.add(index);
+  syncSelectionDom();
+}
+
+function updateSelectionUI() {
+  if (!$selectionBar) return;
+  const entries = selectedEntries();
+  const total = DATA.paths ? DATA.paths.filter((file) => !!file).length : 0;
+  if ($selectionCount) $selectionCount.textContent = `${entries.length} selected`;
+  if ($selectAllCheckbox) {
+    $selectAllCheckbox.disabled = total === 0;
+    $selectAllCheckbox.checked = total > 0 && entries.length === total;
+    $selectAllCheckbox.indeterminate = entries.length > 0 && entries.length < total;
+  }
+  const canCopy = entries.length > 0 && entries.every(({ file }) => file.allow_upload);
+  const canMove = entries.length > 0 && entries.every(({ file }) => file.allow_upload && file.allow_delete);
+  const canDelete = entries.length > 0 && entries.every(({ file }) => file.allow_delete);
+  setBulkActionState("copy", canCopy, entries.length);
+  setBulkActionState("move", canMove, entries.length);
+  setBulkActionState("delete", canDelete, entries.length);
+}
+
+function setBulkActionState(action, enabled, count) {
+  if (!$selectionBar) return;
+  const btn = $selectionBar.querySelector(`[data-selection-action="${action}"]`);
+  if (!btn) return;
+  btn.disabled = !enabled;
+  let title;
+  if (count === 0) {
+    title = `Select items to ${action}`;
+  } else if (!enabled) {
+    title = `Cannot ${action}: some selected items are read-only`;
+  } else {
+    title = `${capitalize(action)} ${count} selected item${count === 1 ? "" : "s"}`;
+  }
+  btn.title = title;
+  btn.setAttribute("aria-label", `${capitalize(action)} selected`);
+}
+
+function selectedRootPaths() {
+  return selectedEntries().map(({ file }) => joinRootPath(DATA.href, file.name));
+}
+
+function copySelectedPaths() {
+  const entries = selectedEntries();
+  if (entries.length === 0 || !entries.every(({ file }) => file.allow_upload)) return;
+  const sources = selectedRootPaths();
+  setClipboard("copy", sources);
+  if (sources.length === 1) {
+    showToast(`Copied ${sources[0]}. Navigate to a destination folder and click Paste.`, "primary");
+  } else {
+    showToast(`Copied ${sources.length} items. Navigate to a destination folder and click Paste.`, "primary");
+  }
+  setSelectionMode(false);
+}
+
+function moveSelectedPaths() {
+  const entries = selectedEntries();
+  if (entries.length === 0 || !entries.every(({ file }) => file.allow_upload && file.allow_delete)) return;
+  const sources = selectedRootPaths();
+  setClipboard("move", sources);
+  if (sources.length === 1) {
+    showToast(`Ready to move ${sources[0]}. Navigate to a destination folder and click Paste.`, "primary");
+  } else {
+    showToast(`Ready to move ${sources.length} items. Navigate to a destination folder and click Paste.`, "primary");
+  }
+  setSelectionMode(false);
+}
+
 class Uploader {
   /**
    *
@@ -379,8 +711,9 @@ class Uploader {
     this.$percent.textContent = formatPercent(0);
     this.$size.textContent = formatUploadSize(0, this.file.size);
     this.$status.addEventListener("click", e => {
-      const nodeId = e.target.id;
-      const matches = /^retry(\d+)$/.exec(nodeId);
+      const retryBtn = e.target.closest(".retry-btn");
+      if (!retryBtn) return;
+      const matches = /^retry(\d+)$/.exec(retryBtn.id);
       if (matches) {
         const id = parseInt(matches[1]);
         let uploader = failUploaders.get(id);
@@ -400,7 +733,7 @@ class Uploader {
     this.speedAmounts = [0];
     this.speedTimes = [0];
     this.currentSpeed = 0;
-    this.$status.textContent = "↑";
+    this.$status.innerHTML = ICONS.uploading;
 
     const ajax = new XMLHttpRequest();
     ajax.upload.addEventListener("progress", e => this.progress(e), false);
@@ -458,7 +791,7 @@ class Uploader {
     this.lastUptime = now;
     const uploadedSize = event.loaded + this.uploadOffset;
     const [speedValue, speedUnit] = formatFileSize(this.currentSpeed);
-    this.$status.textContent = "↑";
+    this.$status.innerHTML = ICONS.uploading;
     this.$percent.textContent = formatPercent((uploadedSize / this.file.size) * 100);
     this.$size.textContent = formatUploadSize(uploadedSize, this.file.size);
     this.$speed.textContent = `${speedValue} ${speedUnit}/s`;
@@ -488,7 +821,7 @@ class Uploader {
   }
 
   complete() {
-    this.$status.textContent = "✓";
+    this.$status.innerHTML = `<span class="text-success">${ICONS.check}</span>`;
     this.$percent.textContent = formatPercent(100);
     this.$size.textContent = formatUploadSize(this.file.size, this.file.size);
     this.$speed.textContent = "";
@@ -499,7 +832,7 @@ class Uploader {
   }
 
   fail(reason = "") {
-    this.$status.innerHTML = `<span title="${escapeHtml(reason)}">✗</span><span class="retry-btn" id="retry${this.idx}" title="Retry">↻</span>`;
+    this.$status.innerHTML = `<span class="text-danger" title="${escapeHtml(reason)}">${ICONS.error}</span><span class="retry-btn text-primary" id="retry${this.idx}" title="Retry" role="button" aria-label="Retry">${ICONS.retry}</span>`;
     this.$speed.textContent = "";
     this.$eta.textContent = "";
     failUploaders.set(this.idx, this);
@@ -561,7 +894,7 @@ function addBreadcrumb(href, uri_prefix) {
     }
     const encodedName = encodedStr(name);
     if (i === 0) {
-      $breadcrumb.insertAdjacentHTML("beforeend", `<a href="${path}" title="Root"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.5 14.5v-3.505c0-.245.25-.495.5-.495h2c.25 0 .5.25.5.5v3.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293L8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5z"/></svg></a>`);
+      $breadcrumb.insertAdjacentHTML("beforeend", `<a href="${path}" title="Root">${ICONS.home}</a>`);
     } else if (i === len - 1) {
       $breadcrumb.insertAdjacentHTML("beforeend", `<b>${encodedName}</b>`);
     } else {
@@ -598,8 +931,10 @@ async function setupIndexPage() {
   }
 
   setupViewToggle();
+  setupPaste();
   renderPathsTableHead();
   renderPathsTableBody();
+  setupSelectionMode();
 
   if (DATA.user) {
     setupDownloadWithToken();
@@ -647,15 +982,16 @@ function renderPathsTableHead() {
   ];
   $pathsTableHead.insertAdjacentHTML("beforeend", `
     <tr>
+      <th class="cell-select" aria-label="Select"></th>
       ${headerItems.map(item => {
-    let svg = `<svg width="12" height="12" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M11.5 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L11 2.707V14.5a.5.5 0 0 0 .5.5zm-7-14a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L4 13.293V1.5a.5.5 0 0 1 .5-.5z"/></svg>`;
+    let svg = ICONS.sort;
     let order = "desc";
     if (PARAMS.sort === item.name) {
       if (PARAMS.order === "desc") {
         order = "asc";
-        svg = `<svg width="12" height="12" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 1a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L7.5 13.293V1.5A.5.5 0 0 1 8 1z"/></svg>`
+        svg = ICONS.sortDesc;
       } else {
-        svg = `<svg width="12" height="12" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5z"/></svg>`
+        svg = ICONS.sortAsc;
       }
     }
     const qs = new URLSearchParams({ ...PARAMS, order, sort: item.name }).toString();
@@ -716,13 +1052,28 @@ function updatePathsVisibility() {
   }
 }
 
+const ACTION_VARIANTS = {
+  download: "success",
+  view: "success",
+  copy: "primary",
+  edit: "primary",
+  move: "warning",
+  delete: "danger",
+};
+
+function actionBtnClass(action) {
+  const variant = ACTION_VARIANTS[action] || "secondary";
+  return `action-btn action-${variant}`;
+}
+
 /**
  * Render an action button that the current account cannot use.
  * @param {string} icon
  * @param {string} title
+ * @param {string} action
  */
-function disabledAction(icon, title) {
-  return `<span class="action-btn disabled" title="${escapeHtml(title)}" aria-disabled="true">${icon}</span>`;
+function disabledAction(icon, title, action) {
+  return `<span class="${actionBtnClass(action)} disabled" title="${escapeHtml(title)}" aria-disabled="true">${icon}</span>`;
 }
 
 /**
@@ -763,45 +1114,45 @@ function addPath(file, index, showMove, showCopy, showDelete) {
     url += "/";
     if (DATA.allow_archive) {
       actionDownload = `
-      <a class="action-btn dlwt" href="${url}?zip" title="Download folder as a .zip file" download>${ICONS.download}</a>`;
+      <a class="${actionBtnClass("download")} dlwt" href="${url}?zip" title="Download folder as a .zip file" download>${ICONS.download}</a>`;
     }
   } else {
     actionDownload = `
-      <a class="action-btn dlwt" href="${url}" title="Download file" download>${ICONS.download}</a>`;
+      <a class="${actionBtnClass("download")} dlwt" href="${url}" title="Download file" download>${ICONS.download}</a>`;
   }
   const canMove = file.allow_upload && file.allow_delete;
   const canCopy = file.allow_upload;
   const canEdit = !isDir && canMove;
   if (showCopy) {
     if (canCopy) {
-      actionCopy = `<button type="button" onclick="copyPath(${index})" class="action-btn" title="Copy">${ICONS.copy}</button>`;
+      actionCopy = `<button type="button" onclick="copyPath(${index})" class="${actionBtnClass("copy")}" title="Copy" aria-label="Copy">${ICONS.copy}</button>`;
     } else {
-      actionCopy = disabledAction(ICONS.copy, `Cannot copy: ${deniedReason(file, "copy")}`);
+      actionCopy = disabledAction(ICONS.copy, `Cannot copy: ${deniedReason(file, "copy")}`, "copy");
     }
   }
   if (showMove) {
     if (canMove) {
-      actionMove = `<button type="button" onclick="movePath(${index})" class="action-btn" title="Move & Rename">${ICONS.move}</button>`;
+      actionMove = `<button type="button" onclick="movePath(${index})" class="${actionBtnClass("move")}" title="Move" aria-label="Move">${ICONS.move}</button>`;
     } else {
-      actionMove = disabledAction(ICONS.move, `Cannot move: ${deniedReason(file, "move")}`);
+      actionMove = disabledAction(ICONS.move, `Cannot move: ${deniedReason(file, "move")}`, "move");
     }
     if (!isDir) {
       if (canEdit) {
-        actionEdit = `<a class="action-btn" title="Edit file" target="_blank" rel="noopener" href="${url}?edit">${ICONS.edit}</a>`;
+        actionEdit = `<a class="${actionBtnClass("edit")}" title="Edit file" target="_blank" rel="noopener" href="${url}?edit">${ICONS.edit}</a>`;
       } else {
-        actionEdit = disabledAction(ICONS.edit, `Cannot edit: ${deniedReason(file, "edit")}`);
+        actionEdit = disabledAction(ICONS.edit, `Cannot edit: ${deniedReason(file, "edit")}`, "edit");
       }
     }
   }
   if (showDelete) {
     if (file.allow_delete) {
-      actionDelete = `<button type="button" onclick="deletePath(${index})" class="action-btn" title="Delete">${ICONS.delete}</button>`;
+      actionDelete = `<button type="button" onclick="deletePath(${index})" class="${actionBtnClass("delete")}" title="Delete" aria-label="Delete">${ICONS.delete}</button>`;
     } else {
-      actionDelete = disabledAction(ICONS.delete, `Cannot delete: ${deniedReason(file, "delete")}`);
+      actionDelete = disabledAction(ICONS.delete, `Cannot delete: ${deniedReason(file, "delete")}`, "delete");
     }
   }
   if (!canEdit && !isDir) {
-    actionView = `<a class="action-btn" title="View file" target="_blank" rel="noopener" href="${url}?view">${ICONS.view}</a>`;
+    actionView = `<a class="${actionBtnClass("view")}" title="View file" target="_blank" rel="noopener" href="${url}?view">${ICONS.view}</a>`;
   }
   let actionButtons = `
     ${actionDownload}
@@ -813,8 +1164,13 @@ function addPath(file, index, showMove, showCopy, showDelete) {
 
   let sizeDisplay = isDir ? formatDirSize(file.size).trim() : formatFileSize(file.size).join(" ");
 
+  const selectLabel = escapeHtml(file.name);
+
   $pathsTableBody.insertAdjacentHTML("beforeend", `
-<tr id="addPath${index}">
+<tr id="addPath${index}" data-path-index="${index}">
+  <td class="cell-select">
+    <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
+  </td>
   <td class="path cell-icon">
     ${getPathSvg(file.path_type)}
   </td>
@@ -827,7 +1183,10 @@ function addPath(file, index, showMove, showCopy, showDelete) {
 </tr>`);
 
   $pathsGrid.insertAdjacentHTML("beforeend", `
-<div class="path-card" id="gridPath${index}">
+<div class="path-card" id="gridPath${index}" data-path-index="${index}">
+  <div class="path-card-select">
+    <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
+  </div>
   <div class="card-main">
     <div class="path-icon">${getPathSvg(file.path_type)}</div>
     <a class="path-name" href="${url}" ${isDir ? "" : `target="_blank" rel="noopener"`}>${encodedName}</a>
@@ -964,12 +1323,10 @@ async function setupEditorPage() {
     if (DATA.allow_upload && DATA.allow_delete) {
       const $moveFile = document.querySelector(".move-file");
       $moveFile.classList.remove("hidden");
-      $moveFile.addEventListener("click", async () => {
-        const query = location.href.slice(url.length);
-        const newFileUrl = await doMovePath(url);
-        if (newFileUrl) {
-          location.href = newFileUrl + query;
-        }
+      $moveFile.addEventListener("click", () => {
+        const sourcePath = normalizeHref(DATA.href);
+        setClipboard("move", sourcePath);
+        showToast(`Ready to move ${sourcePath}. Navigate to a destination folder and click Paste.`, "primary");
       });
     }
 
@@ -1038,8 +1395,20 @@ async function deletePath(index) {
     document.getElementById(`addPath${index}`)?.remove();
     document.getElementById(`gridPath${index}`)?.remove();
     DATA.paths[index] = null;
+    selectedIndexes.delete(index);
     updatePathsVisibility();
+    if (selectionMode) syncSelectionDom();
   });
+}
+
+function deleteErrorText(name, err) {
+  if (err.code === "readonly-descendant") {
+    return `Cannot delete \`${name}\`: the directory contains read-only entries`;
+  }
+  if (err.code === "delete-disabled") {
+    return `Cannot delete \`${name}\`: delete is disabled`;
+  }
+  return `Cannot delete \`${name}\`, ${err.message}`;
 }
 
 async function doDeletePath(name, url, cb) {
@@ -1052,13 +1421,54 @@ async function doDeletePath(name, url, cb) {
     await assertResOK(res);
     cb();
   } catch (err) {
-    if (err.code === "readonly-descendant") {
-      alert(`Cannot delete \`${name}\`: the directory contains read-only entries`);
-    } else if (err.code === "delete-disabled") {
-      alert(`Cannot delete \`${name}\`: delete is disabled`);
-    } else {
-      alert(`Cannot delete \`${name}\`, ${err.message}`);
+    alert(deleteErrorText(name, err));
+  }
+}
+
+async function deleteSelectedPaths() {
+  const entries = selectedEntries();
+  if (entries.length === 0 || !entries.every(({ file }) => file.allow_delete)) return;
+  const prompt = entries.length === 1
+    ? `Delete \`${entries[0].file.name}\`?`
+    : `Delete ${entries.length} selected items?`;
+  if (!confirm(prompt)) return;
+  try {
+    await checkAuth();
+  } catch (err) {
+    alert(entries.length === 1
+      ? deleteErrorText(entries[0].file.name, err)
+      : `Cannot delete selected items: ${err.message}`);
+    return;
+  }
+
+  let deleted = 0;
+  const failures = [];
+  for (const { index, file } of entries) {
+    try {
+      const res = await fetch(newUrl(file.name), {
+        method: "DELETE",
+      });
+      await assertResOK(res);
+      document.getElementById(`addPath${index}`)?.remove();
+      document.getElementById(`gridPath${index}`)?.remove();
+      DATA.paths[index] = null;
+      selectedIndexes.delete(index);
+      deleted++;
+    } catch (err) {
+      failures.push({ file, err });
     }
+  }
+  updatePathsVisibility();
+  if (!DATA.paths.some((file) => !!file)) {
+    setSelectionMode(false);
+  } else {
+    syncSelectionDom();
+  }
+  if (deleted > 0) {
+    showToast(`Deleted ${deleted} item${deleted === 1 ? "" : "s"}`, "success");
+  }
+  if (failures.length > 0) {
+    alert(failures.map(({ file, err }) => deleteErrorText(file.name, err)).join("\n"));
   }
 }
 
@@ -1079,65 +1489,305 @@ function rootPathToUrl(rootPath) {
 }
 
 /**
- * Copy path in background
+ * Copy path to the paste buffer.
  * @param {number} index
  */
-async function copyPath(index) {
+function copyPath(index) {
   const file = DATA.paths[index];
   if (!file) return;
   const sourcePath = joinRootPath(DATA.href, file.name);
-  await startRemotePathTask("copy", sourcePath, `${sourcePath} copy`);
+  setClipboard("copy", sourcePath);
+  showToast(`Copied ${sourcePath}. Navigate to a destination folder and click Paste.`, "primary");
 }
 
 /**
- * Move path in background
+ * Move path to the paste buffer.
  * @param {number} index
  */
-async function movePath(index) {
+function movePath(index) {
   const file = DATA.paths[index];
   if (!file) return;
   const sourcePath = joinRootPath(DATA.href, file.name);
-  await startRemotePathTask("move", sourcePath, sourcePath);
+  setClipboard("move", sourcePath);
+  showToast(`Ready to move ${sourcePath}. Navigate to a destination folder and click Paste.`, "primary");
 }
 
-async function startRemotePathTask(action, sourcePath, defaultDest) {
-  let newPath = prompt(action === "copy" ? "Enter copy destination path" : "Enter new path", defaultDest);
-  if (!newPath) return;
-  newPath = newPath.trim();
-  if (!newPath) return;
-  if (!newPath.startsWith("/")) newPath = "/" + newPath;
-  if (newPath === sourcePath) {
-    if (action === "move") return;
-    alert("Source and destination must be different");
-    return;
+let conflictModalResolver = null;
+
+function setupConflictModal() {
+  const modalEl = document.getElementById("conflictModal");
+  if (!modalEl) return;
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    if (conflictModalResolver) {
+      const resolve = conflictModalResolver;
+      conflictModalResolver = null;
+      resolve(null);
+    }
+  });
+  modalEl.addEventListener("shown.bs.modal", () => {
+    const selected = modalEl.querySelector('input[name="conflictPolicy"]:checked');
+    if (selected) selected.focus();
+  });
+  const confirmBtn = document.getElementById("conflictConfirmBtn");
+  if (confirmBtn) {
+    confirmBtn.addEventListener("click", () => {
+      const selected = modalEl.querySelector('input[name="conflictPolicy"]:checked');
+      finishConflictModal(selected ? selected.value : null);
+    });
   }
-  try {
-    await checkAuth();
-    const destUrl = rootPathToUrl(newPath);
-    const res1 = await fetch(destUrl, {
+  modalEl.addEventListener("keydown", (event) => {
+    if (
+      event.key === "Enter" &&
+      event.target instanceof HTMLInputElement &&
+      event.target.name === "conflictPolicy"
+    ) {
+      event.preventDefault();
+      confirmBtn?.click();
+    }
+  });
+}
+
+function finishConflictModal(policy) {
+  if (!conflictModalResolver) return;
+  const resolve = conflictModalResolver;
+  conflictModalResolver = null;
+  const modalEl = document.getElementById("conflictModal");
+  const instance = modalEl && window.bootstrap?.Modal?.getInstance(modalEl);
+  if (instance) instance.hide();
+  resolve(policy);
+}
+
+function isDirectoryPathType(pathType) {
+  return pathType === "Dir" || pathType === "SymlinkDir";
+}
+
+async function fetchDirItemMap(rootDir) {
+  const dir = rootDir === "/" ? "/" : rootDir.replace(/\/+$/, "") + "/";
+  let url = rootPathToUrl(dir);
+  if (!url.endsWith("/")) url += "/";
+  url += "?json";
+  const res = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+    },
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const map = new Map();
+  for (const item of data.paths || []) {
+    if (item && item.name) map.set(item.name, item);
+  }
+  return map;
+}
+
+async function collectPasteConflicts(jobs) {
+  const conflicting = [];
+  for (const job of jobs) {
+    const res = await fetch(rootPathToUrl(job.destination), {
       method: "HEAD",
     });
-    if (res1.status === 200) {
-      if (!confirm("Override existing file or folder?")) {
-        return;
+    if (res.status === 200) conflicting.push(job);
+  }
+  if (conflicting.length === 0) return [];
+
+  const dirCache = new Map();
+  const getDirMap = (dir) => {
+    if (!dirCache.has(dir)) {
+      dirCache.set(dir, fetchDirItemMap(dir).catch(() => null));
+    }
+    return dirCache.get(dir);
+  };
+  const currentDir = normalizeHref(DATA.href);
+  const conflicts = [];
+  for (const job of conflicting) {
+    const name = rootPathBaseName(job.source);
+    const [sourceMap, destMap] = await Promise.all([
+      getDirMap(dirOfPath(job.source)),
+      getDirMap(currentDir),
+    ]);
+    conflicts.push({
+      ...job,
+      name,
+      sourceMeta: sourceMap?.get(name) || null,
+      destMeta: destMap?.get(name) || null,
+    });
+  }
+  return conflicts;
+}
+
+function formatConflictMeta(meta) {
+  if (!meta) return "Metadata unavailable";
+  const isDir = isDirectoryPathType(meta.path_type);
+  const size = isDir
+    ? `${meta.size || 0} item${meta.size === 1 ? "" : "s"}`
+    : formatFileSize(meta.size || 0).join(" ");
+  const mtime = formatMtime(meta.mtime);
+  return [size, mtime].filter(Boolean).join(" · ");
+}
+
+function conflictBadgesHtml(conflict) {
+  const src = conflict.sourceMeta;
+  const dst = conflict.destMeta;
+  const badges = [];
+  if (!src || !dst) {
+    badges.push(`<span class="badge text-bg-secondary">Already exists</span>`);
+    return badges.join("");
+  }
+  const srcDir = isDirectoryPathType(src.path_type);
+  const dstDir = isDirectoryPathType(dst.path_type);
+  if (srcDir !== dstDir) {
+    badges.push(`<span class="badge text-bg-danger">Type differs</span>`);
+    return badges.join("");
+  }
+  if (srcDir && dstDir) {
+    badges.push(`<span class="badge text-bg-secondary">Folder exists</span>`);
+    if ((src.mtime || 0) > (dst.mtime || 0)) {
+      badges.push(`<span class="badge text-bg-info">Source newer</span>`);
+    }
+    if ((src.size || 0) !== (dst.size || 0)) {
+      badges.push(`<span class="badge text-bg-warning">Item count differs</span>`);
+    }
+    return badges.join("");
+  }
+  if ((src.mtime || 0) > (dst.mtime || 0)) {
+    badges.push(`<span class="badge text-bg-info">Source newer</span>`);
+  }
+  if ((src.size || 0) !== (dst.size || 0)) {
+    badges.push(`<span class="badge text-bg-warning">Size differs</span>`);
+  }
+  if (badges.length === 0) {
+    badges.push(`<span class="badge text-bg-secondary">Same size and date</span>`);
+  }
+  return badges.join("");
+}
+
+function renderConflictModal(conflicts) {
+  const summary = document.getElementById("conflictSummary");
+  const list = document.getElementById("conflictList");
+  if (summary) {
+    const count = conflicts.length;
+    summary.textContent = `${count} ${count === 1 ? "item already exists" : "items already exist"} in this folder. Choose how to handle the conflict${count === 1 ? "" : "s"}:`;
+  }
+  if (!list) return;
+  const shown = conflicts.slice(0, 5);
+  const items = shown.map((conflict) => {
+    const label = conflict.name || conflict.source;
+    const srcText = formatConflictMeta(conflict.sourceMeta);
+    const dstText = formatConflictMeta(conflict.destMeta);
+    return `
+      <div class="conflict-item">
+        <div class="conflict-name">${escapeHtml(label)}</div>
+        <div class="conflict-compare">
+          <div class="conflict-side"><strong>Source</strong>${escapeHtml(srcText)}</div>
+          <div class="conflict-side"><strong>Existing</strong>${escapeHtml(dstText)}</div>
+        </div>
+        <div class="conflict-badges">${conflictBadgesHtml(conflict)}</div>
+      </div>`;
+  }).join("");
+  const more = conflicts.length > shown.length
+    ? `<div class="text-secondary small">…and ${conflicts.length - shown.length} more</div>`
+    : "";
+  list.innerHTML = items + more;
+}
+
+function askConflictPolicy(conflicts) {
+  const modalEl = document.getElementById("conflictModal");
+  if (!modalEl || !window.bootstrap?.Modal) {
+    const prompt = conflicts.length === 1
+      ? "Override existing file or folder?"
+      : `Override ${conflicts.length} existing files or folders?`;
+    return Promise.resolve(confirm(prompt) ? "overwrite" : null);
+  }
+  renderConflictModal(conflicts);
+  const defaultRadio = modalEl.querySelector('input[name="conflictPolicy"][value="newer-or-different-size"]');
+  if (defaultRadio) defaultRadio.checked = true;
+  if (conflictModalResolver) {
+    const previous = conflictModalResolver;
+    conflictModalResolver = null;
+    previous(null);
+  }
+  return new Promise((resolve) => {
+    conflictModalResolver = resolve;
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl, {
+      backdrop: "static",
+      keyboard: true,
+    });
+    modal.show();
+  });
+}
+
+/**
+ * Paste the copied or moved paths into the current folder as background tasks.
+ */
+async function pasteClipboard() {
+  if (!clipboardState || !DATA || DATA.kind !== "Index") return;
+  const action = clipboardState.action;
+  const sources = clipboardSources();
+  if (sources.length === 0) return;
+
+  const jobs = [];
+  for (const source of sources) {
+    const name = rootPathBaseName(source);
+    if (!name) continue;
+    const destination = joinRootPath(DATA.href, name);
+    if (destination === source) continue;
+    jobs.push({ source, destination });
+  }
+  if (jobs.length === 0) {
+    showToast("Source and destination are the same folder", "secondary");
+    return;
+  }
+
+  try {
+    await checkAuth();
+    const conflicts = await collectPasteConflicts(jobs);
+    let conflictPolicy = "overwrite";
+    if (conflicts.length > 0) {
+      const chosenPolicy = await askConflictPolicy(conflicts);
+      if (!chosenPolicy) return;
+      conflictPolicy = chosenPolicy;
+    }
+    let started = 0;
+    const startedSources = [];
+    const failures = [];
+    for (const job of jobs) {
+      try {
+        const task = await startTask(action, job.source, job.destination, conflictPolicy);
+        if (task && isActiveStatus(task.status)) started++;
+        startedSources.push(job.source);
+      } catch (err) {
+        failures.push({ job, err });
       }
     }
-    const task = await startTask(action, sourcePath, newPath);
-    if (task && isActiveStatus(task.status)) {
-      showToast(`${capitalize(action)} started in the background`, "primary");
+    if (action === "move" && startedSources.length > 0) {
+      removeClipboardSources(startedSources);
+    }
+    if (started > 0) {
+      if (jobs.length === 1) {
+        showToast(`${capitalize(action)} started in the background`, "primary");
+      } else {
+        showToast(`${capitalize(action)} started for ${started} item${started === 1 ? "" : "s"} in the background`, "primary");
+      }
+    }
+    for (const { job, err } of failures) {
+      reportTaskError(action, job.source, job.destination, err);
     }
   } catch (err) {
-    reportTaskError(action, sourcePath, newPath, err);
+    if (jobs.length === 1) {
+      reportTaskError(action, jobs[0].source, jobs[0].destination, err);
+    } else {
+      alert(`Failed to ${action} selected items: ${err.message}`);
+    }
   }
 }
 
-async function startTask(action, source, destination) {
+async function startTask(action, source, destination, conflict = "overwrite") {
   const res = await fetch(tasksUrl(), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ action, source, destination }),
+    body: JSON.stringify({ action, source, destination, conflict }),
   });
   await assertResOK(res);
   const task = await res.json();
@@ -1163,49 +1813,6 @@ function reportTaskError(action, source, destination, err) {
     alert(`Cannot ${verb} \`${source}\` to \`${destination}\`, ${err.message}`);
   }
 }
-
-async function doMovePath(fileUrl) {
-  const fileUrlObj = new URL(fileUrl);
-
-  const prefix = DATA.uri_prefix.slice(0, -1);
-
-  const filePath = decodeURIComponent(fileUrlObj.pathname.slice(prefix.length));
-
-  let newPath = prompt("Enter new path", filePath);
-  if (!newPath) return;
-  if (!newPath.startsWith("/")) newPath = "/" + newPath;
-  if (filePath === newPath) return;
-  const newFileUrl = fileUrlObj.origin + prefix + newPath.split("/").map(encodeURIComponent).join("/");
-
-  try {
-    await checkAuth();
-    const res1 = await fetch(newFileUrl, {
-      method: "HEAD",
-    });
-    if (res1.status === 200) {
-      if (!confirm("Override existing file?")) {
-        return;
-      }
-    }
-    const res2 = await fetch(fileUrl, {
-      method: "MOVE",
-      headers: {
-        "Destination": newFileUrl,
-      }
-    });
-    await assertResOK(res2);
-    return newFileUrl;
-  } catch (err) {
-    if (err.code === "readonly-descendant") {
-      alert(`Cannot move \`${filePath}\`: the directory contains read-only entries`);
-    } else if (err.code === "upload-disabled" || err.code === "delete-disabled") {
-      alert(`Cannot move \`${filePath}\`: moving is disabled`);
-    } else {
-      alert(`Cannot move \`${filePath}\` to \`${newPath}\`, ${err.message}`);
-    }
-  }
-}
-
 
 /**
  * Save editor change
@@ -1435,7 +2042,8 @@ function handleTaskFinished(task) {
   const action = capitalize(task.action);
   let message = `${action} ${task.status}: ${task.source} → ${task.destination}`;
   if (task.status === "completed") {
-    showToast(`${action} completed: ${task.source} → ${task.destination}`, "success");
+    const skipped = task.skipped > 0 ? ` (${task.skipped} skipped)` : "";
+    showToast(`${action} completed: ${task.source} → ${task.destination}${skipped}`, "success");
   } else if (task.status === "failed") {
     showToast(`${action} failed: ${task.error || `${task.source} → ${task.destination}`}`, "danger");
   } else {
@@ -1525,6 +2133,7 @@ function taskMetaText(task) {
   const parts = [taskStatusLabel(task.status)];
   if (task.engine) parts.push(task.engine);
   if (task.files_total > 0) parts.push(`${task.files_done}/${task.files_total} files`);
+  if (task.skipped > 0) parts.push(`${task.skipped} skipped`);
   if (task.bytes_total > 0) {
     const unit = formatFileSize(task.bytes_total)[1];
     const [done] = formatFileSize(Math.min(task.bytes_done, task.bytes_total), unit);

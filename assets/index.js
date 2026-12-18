@@ -64,13 +64,28 @@ var DIR_EMPTY_NOTE;
  * @property {string} sort
  * @property {string} order
  */
-const PARAMS = Object.fromEntries(new URLSearchParams(window.location.search).entries());
+const PARAMS = Object.fromEntries(
+  new URLSearchParams(window.location.search).entries(),
+);
 
 const IFRAME_FORMATS = [
   ".pdf",
-  ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".svg",
-  ".mp4", ".mov", ".avi", ".wmv", ".flv", ".webm",
-  ".mp3", ".ogg", ".wav", ".m4a",
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".gif",
+  ".bmp",
+  ".svg",
+  ".mp4",
+  ".mov",
+  ".avi",
+  ".wmv",
+  ".flv",
+  ".webm",
+  ".mp3",
+  ".ogg",
+  ".wav",
+  ".m4a",
 ];
 
 const MAX_SUBPATHS_COUNT = 1000;
@@ -91,26 +106,89 @@ function bootstrapIcon(name, body, size = 16) {
 }
 
 const ICONS = {
-  dir: bootstrapIcon("folder-fill", `<path d="M9.828 3h3.982a2 2 0 0 1 1.992 2.181l-.637 7A2 2 0 0 1 13.174 14H2.825a2 2 0 0 1-1.991-1.819l-.637-7a2 2 0 0 1 .342-1.31L.5 3a2 2 0 0 1 2-2h3.672a2 2 0 0 1 1.414.586l.828.828A2 2 0 0 0 9.828 3m-8.322.12q.322-.119.684-.12h5.396l-.707-.707A1 1 0 0 0 6.172 2H2.5a1 1 0 0 0-1 .981z"/>`),
-  symlinkFile: bootstrapIcon("file-earmark-symlink", `<path d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5zm-3 0A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5z"/><g transform="translate(8 8) scale(0.5)"><path d="M4.715 6.542 3.343 7.914a3 3 0 1 0 4.243 4.243l1.828-1.829A3 3 0 0 0 8.586 5.5L8 6.086a1 1 0 0 0-.154.199 2 2 0 0 1 .861 3.337L6.88 11.45a2 2 0 1 1-2.83-2.83l.793-.792a4 4 0 0 1-.128-1.287z"/><path d="M6.586 4.672A3 3 0 0 0 7.414 9.5l.775-.776a2 2 0 0 1-.896-3.346L9.12 3.55a2 2 0 1 1 2.83 2.83l-.793.792c.112.42.155.855.128 1.287l1.372-1.372a3 3 0 1 0-4.243-4.243z"/></g>`),
-  symlinkDir: bootstrapIcon("folder-symlink-fill", `<path d="M13.81 3H9.828a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 6.172 1H2.5a2 2 0 0 0-2 2l.04.87a2 2 0 0 0-.342 1.311l.637 7A2 2 0 0 0 2.826 14h10.348a2 2 0 0 0 1.991-1.819l.637-7A2 2 0 0 0 13.81 3M2.19 3q-.362.002-.683.12L1.5 2.98a1 1 0 0 1 1-.98h3.672a1 1 0 0 1 .707.293L7.586 3zm9.608 5.271-3.182 1.97c-.27.166-.616-.036-.616-.372V9.1s-2.571-.3-4 2.4c.571-4.8 3.143-4.8 4-4.8v-.769c0-.336.346-.538.616-.371l3.182 1.969c.27.166.27.576 0 .742"/>`),
-  file: bootstrapIcon("file-earmark-text", `<path d="M5.5 7a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zM5 9.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m0 2a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5"/><path d="M9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.5zm0 1v2A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z"/>`),
-  download: bootstrapIcon("download", `<path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/>`),
-  move: bootstrapIcon("arrow-left-right", `<path fill-rule="evenodd" d="M1 11.5a.5.5 0 0 0 .5.5h11.793l-3.147 3.146a.5.5 0 0 0 .708.708l4-4a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 11H1.5a.5.5 0 0 0-.5.5m14-7a.5.5 0 0 1-.5.5H2.707l3.147 3.146a.5.5 0 1 1-.708.708l-4-4a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 4H14.5a.5.5 0 0 1 .5.5"/>`),
-  copy: bootstrapIcon("copy", `<path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z"/>`),
-  edit: bootstrapIcon("pencil-square", `<path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"/><path fill-rule="evenodd" d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"/>`),
-  delete: bootstrapIcon("trash", `<path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/>`),
-  view: bootstrapIcon("eye", `<path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z"/><path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0"/>`),
-  check: bootstrapIcon("check-circle-fill", `<path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05"/>`),
-  error: bootstrapIcon("x-circle-fill", `<path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z"/>`),
-  cancel: bootstrapIcon("slash-circle", `<path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/><path d="M11.354 4.646a.5.5 0 0 0-.708 0l-6 6a.5.5 0 0 0 .708.708l6-6a.5.5 0 0 0 0-.708"/>`),
-  upload: bootstrapIcon("upload", `<path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708z"/>`),
-  uploading: bootstrapIcon("arrow-up", `<path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5"/>`),
-  retry: bootstrapIcon("arrow-clockwise", `<path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>`),
-  sort: bootstrapIcon("arrow-down-up", `<path fill-rule="evenodd" d="M11.5 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L11 2.707V14.5a.5.5 0 0 0 .5.5m-7-14a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L4 13.293V1.5a.5.5 0 0 1 .5-.5"/>`, 12),
-  sortAsc: bootstrapIcon("arrow-up", `<path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5"/>`, 12),
-  sortDesc: bootstrapIcon("arrow-down", `<path fill-rule="evenodd" d="M8 1a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L7.5 13.293V1.5A.5.5 0 0 1 8 1"/>`, 12),
-  home: bootstrapIcon("house-door-fill", `<path d="M6.5 14.5v-3.505c0-.245.25-.495.5-.495h2c.25 0 .5.25.5.5v3.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293L8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5"/>`),
+  dir: bootstrapIcon(
+    "folder-fill",
+    `<path d="M9.828 3h3.982a2 2 0 0 1 1.992 2.181l-.637 7A2 2 0 0 1 13.174 14H2.825a2 2 0 0 1-1.991-1.819l-.637-7a2 2 0 0 1 .342-1.31L.5 3a2 2 0 0 1 2-2h3.672a2 2 0 0 1 1.414.586l.828.828A2 2 0 0 0 9.828 3m-8.322.12q.322-.119.684-.12h5.396l-.707-.707A1 1 0 0 0 6.172 2H2.5a1 1 0 0 0-1 .981z"/>`,
+  ),
+  symlinkFile: bootstrapIcon(
+    "file-earmark-symlink",
+    `<path d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5zm-3 0A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5z"/><g transform="translate(8 8) scale(0.5)"><path d="M4.715 6.542 3.343 7.914a3 3 0 1 0 4.243 4.243l1.828-1.829A3 3 0 0 0 8.586 5.5L8 6.086a1 1 0 0 0-.154.199 2 2 0 0 1 .861 3.337L6.88 11.45a2 2 0 1 1-2.83-2.83l.793-.792a4 4 0 0 1-.128-1.287z"/><path d="M6.586 4.672A3 3 0 0 0 7.414 9.5l.775-.776a2 2 0 0 1-.896-3.346L9.12 3.55a2 2 0 1 1 2.83 2.83l-.793.792c.112.42.155.855.128 1.287l1.372-1.372a3 3 0 1 0-4.243-4.243z"/></g>`,
+  ),
+  symlinkDir: bootstrapIcon(
+    "folder-symlink-fill",
+    `<path d="M13.81 3H9.828a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 6.172 1H2.5a2 2 0 0 0-2 2l.04.87a2 2 0 0 0-.342 1.311l.637 7A2 2 0 0 0 2.826 14h10.348a2 2 0 0 0 1.991-1.819l.637-7A2 2 0 0 0 13.81 3M2.19 3q-.362.002-.683.12L1.5 2.98a1 1 0 0 1 1-.98h3.672a1 1 0 0 1 .707.293L7.586 3zm9.608 5.271-3.182 1.97c-.27.166-.616-.036-.616-.372V9.1s-2.571-.3-4 2.4c.571-4.8 3.143-4.8 4-4.8v-.769c0-.336.346-.538.616-.371l3.182 1.969c.27.166.27.576 0 .742"/>`,
+  ),
+  file: bootstrapIcon(
+    "file-earmark-text",
+    `<path d="M5.5 7a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zM5 9.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m0 2a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5"/><path d="M9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.5zm0 1v2A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z"/>`,
+  ),
+  download: bootstrapIcon(
+    "download",
+    `<path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/>`,
+  ),
+  move: bootstrapIcon(
+    "arrow-left-right",
+    `<path fill-rule="evenodd" d="M1 11.5a.5.5 0 0 0 .5.5h11.793l-3.147 3.146a.5.5 0 0 0 .708.708l4-4a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 11H1.5a.5.5 0 0 0-.5.5m14-7a.5.5 0 0 1-.5.5H2.707l3.147 3.146a.5.5 0 1 1-.708.708l-4-4a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 4H14.5a.5.5 0 0 1 .5.5"/>`,
+  ),
+  copy: bootstrapIcon(
+    "copy",
+    `<path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z"/>`,
+  ),
+  edit: bootstrapIcon(
+    "pencil-square",
+    `<path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"/><path fill-rule="evenodd" d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"/>`,
+  ),
+  delete: bootstrapIcon(
+    "trash",
+    `<path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/>`,
+  ),
+  view: bootstrapIcon(
+    "eye",
+    `<path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z"/><path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0"/>`,
+  ),
+  check: bootstrapIcon(
+    "check-circle-fill",
+    `<path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05"/>`,
+  ),
+  error: bootstrapIcon(
+    "x-circle-fill",
+    `<path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z"/>`,
+  ),
+  cancel: bootstrapIcon(
+    "slash-circle",
+    `<path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/><path d="M11.354 4.646a.5.5 0 0 0-.708 0l-6 6a.5.5 0 0 0 .708.708l6-6a.5.5 0 0 0 0-.708"/>`,
+  ),
+  upload: bootstrapIcon(
+    "upload",
+    `<path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708z"/>`,
+  ),
+  uploading: bootstrapIcon(
+    "arrow-up",
+    `<path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5"/>`,
+  ),
+  retry: bootstrapIcon(
+    "arrow-clockwise",
+    `<path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>`,
+  ),
+  sort: bootstrapIcon(
+    "arrow-down-up",
+    `<path fill-rule="evenodd" d="M11.5 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L11 2.707V14.5a.5.5 0 0 0 .5.5m-7-14a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L4 13.293V1.5a.5.5 0 0 1 .5-.5"/>`,
+    12,
+  ),
+  sortAsc: bootstrapIcon(
+    "arrow-up",
+    `<path fill-rule="evenodd" d="M8 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L7.5 2.707V14.5a.5.5 0 0 0 .5.5"/>`,
+    12,
+  ),
+  sortDesc: bootstrapIcon(
+    "arrow-down",
+    `<path fill-rule="evenodd" d="M8 1a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L7.5 13.293V1.5A.5.5 0 0 1 8 1"/>`,
+    12,
+  ),
+  home: bootstrapIcon(
+    "house-door-fill",
+    `<path d="M6.5 14.5v-3.505c0-.245.25-.495.5-.495h2c.25 0 .5.25.5.5v3.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293L8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5"/>`,
+  ),
 };
 
 /**
@@ -234,20 +312,24 @@ let taskPollTimer = null;
 const beforeUnloadHandler = (event) => {
   if (Uploader.queues.length > 0 || Uploader.runnings > 0) {
     event.preventDefault();
-    event.returnValue = '';
-    return ''; // for some browsers
+    event.returnValue = "";
+    return ""; // for some browsers
   }
 };
 
 async function initialize() {
-  const $indexData = document.getElementById('index-data');
+  const $indexData = document.getElementById("index-data");
   if (!$indexData) {
     alert("No data");
     return;
   }
 
   DATA = JSON.parse(decodeBase64($indexData.innerHTML));
-  DIR_EMPTY_NOTE = PARAMS.q ? 'No results' : DATA.dir_exists ? 'Empty folder' : 'Folder will be created when a file is uploaded';
+  DIR_EMPTY_NOTE = PARAMS.q
+    ? "No results"
+    : DATA.dir_exists
+      ? "Empty folder"
+      : "Folder will be created when a file is uploaded";
 
   await ready();
 }
@@ -287,22 +369,22 @@ async function ready() {
   setupNavigationButtons();
   setupThemeWatcher();
 
-  window.addEventListener('beforeunload', beforeUnloadHandler);
+  window.addEventListener("beforeunload", beforeUnloadHandler);
 
   addBreadcrumb(DATA.href, DATA.uri_prefix);
 
   if (DATA.kind === "Index") {
-    document.title = `Index of ${DATA.href} - Duck-fs`;
+    document.title = `Index of ${DATA.href} - duck-fs`;
     document.querySelector(".index-page").classList.remove("hidden");
 
     await setupIndexPage();
   } else if (DATA.kind === "Edit") {
-    document.title = `Edit ${DATA.href} - Duck-fs`;
+    document.title = `Edit ${DATA.href} - duck-fs`;
     document.querySelector(".editor-page").classList.remove("hidden");
 
     await setupEditorPage();
   } else if (DATA.kind === "View") {
-    document.title = `View ${DATA.href} - Duck-fs`;
+    document.title = `View ${DATA.href} - duck-fs`;
     document.querySelector(".editor-page").classList.remove("hidden");
 
     await setupEditorPage();
@@ -315,7 +397,10 @@ function setupThemeWatcher() {
   if (!window.matchMedia) return;
   const media = window.matchMedia("(prefers-color-scheme: dark)");
   const apply = () => {
-    document.documentElement.setAttribute("data-bs-theme", media.matches ? "dark" : "light");
+    document.documentElement.setAttribute(
+      "data-bs-theme",
+      media.matches ? "dark" : "light",
+    );
   };
   if (media.addEventListener) {
     media.addEventListener("change", apply);
@@ -328,7 +413,7 @@ function loadViewMode() {
   try {
     const value = localStorage.getItem(VIEW_STORAGE_KEY);
     if (value === "grid" || value === "list") return value;
-  } catch { }
+  } catch {}
   return "list";
 }
 
@@ -358,14 +443,14 @@ function readStoredNavHistory() {
     ) {
       return value;
     }
-  } catch { }
+  } catch {}
   return null;
 }
 
 function saveStoredNavHistory() {
   try {
     sessionStorage.setItem(NAV_HISTORY_STORAGE_KEY, JSON.stringify(navHistory));
-  } catch { }
+  } catch {}
 }
 
 function initializeNavHistory() {
@@ -380,12 +465,13 @@ function initializeNavHistory() {
     const stored = readStoredNavHistory();
     const index = stored && window.history.length > 1 ? stored.index + 1 : 0;
     navHistory = { index, max: index };
-    const state = window.history.state && typeof window.history.state === "object"
-      ? { ...window.history.state, duckFsIndex: index }
-      : { duckFsIndex: index };
+    const state =
+      window.history.state && typeof window.history.state === "object"
+        ? { ...window.history.state, duckFsIndex: index }
+        : { duckFsIndex: index };
     try {
       window.history.replaceState(state, "");
-    } catch { }
+    } catch {}
   }
   saveStoredNavHistory();
 }
@@ -410,8 +496,7 @@ function updateNavigationButtons() {
   const $forward = document.getElementById("navForwardBtn");
   if (!$back || !$forward) return;
   const canGoBack =
-    navHistory.index > 0 ||
-    (navHistory.max === 0 && window.history.length > 1);
+    navHistory.index > 0 || (navHistory.max === 0 && window.history.length > 1);
   const canGoForward = navHistory.index < navHistory.max;
   $back.disabled = !canGoBack;
   $forward.disabled = !canGoForward;
@@ -439,7 +524,7 @@ function setupNavigationButtons() {
 function saveViewMode(mode) {
   try {
     localStorage.setItem(VIEW_STORAGE_KEY, mode);
-  } catch { }
+  } catch {}
 }
 
 function loadSessionFinished() {
@@ -456,8 +541,11 @@ function loadSessionFinished() {
 
 function saveSessionFinished() {
   try {
-    sessionStorage.setItem(SESSION_FINISHED_KEY, JSON.stringify([...sessionFinished]));
-  } catch { }
+    sessionStorage.setItem(
+      SESSION_FINISHED_KEY,
+      JSON.stringify([...sessionFinished]),
+    );
+  } catch {}
 }
 
 function markTaskFinished(id) {
@@ -470,10 +558,13 @@ function loadClipboard() {
     const raw = sessionStorage.getItem(CLIPBOARD_STORAGE_KEY);
     if (!raw) return null;
     const value = JSON.parse(raw);
-    if (!value || (value.action !== "copy" && value.action !== "move")) return null;
+    if (!value || (value.action !== "copy" && value.action !== "move"))
+      return null;
     const rawSources = Array.isArray(value.sources)
       ? value.sources
-      : (typeof value.source === "string" ? [value.source] : []);
+      : typeof value.source === "string"
+        ? [value.source]
+        : [];
     const sources = [];
     for (const source of rawSources) {
       if (typeof source !== "string" || !source.startsWith("/")) continue;
@@ -493,14 +584,15 @@ function clipboardSources() {
 function saveClipboard() {
   try {
     if (clipboardState && clipboardState.sources.length > 0) {
-      const value = clipboardState.sources.length === 1
-        ? { action: clipboardState.action, source: clipboardState.sources[0] }
-        : { action: clipboardState.action, sources: clipboardState.sources };
+      const value =
+        clipboardState.sources.length === 1
+          ? { action: clipboardState.action, source: clipboardState.sources[0] }
+          : { action: clipboardState.action, sources: clipboardState.sources };
       sessionStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify(value));
     } else {
       sessionStorage.removeItem(CLIPBOARD_STORAGE_KEY);
     }
-  } catch { }
+  } catch {}
 }
 
 function setClipboard(action, source) {
@@ -527,7 +619,9 @@ function clearClipboard() {
 
 function removeClipboardSources(removedSources) {
   if (!clipboardState) return;
-  const remaining = clipboardState.sources.filter((source) => !removedSources.includes(source));
+  const remaining = clipboardState.sources.filter(
+    (source) => !removedSources.includes(source),
+  );
   if (remaining.length === 0) {
     clearClipboard();
     return;
@@ -538,7 +632,9 @@ function removeClipboardSources(removedSources) {
 }
 
 function rootPathBaseName(path) {
-  const parts = String(path).split("/").filter((part) => part.length > 0);
+  const parts = String(path)
+    .split("/")
+    .filter((part) => part.length > 0);
   return parts.length > 0 ? parts[parts.length - 1] : "";
 }
 
@@ -549,8 +645,14 @@ function updatePasteButton() {
   const sources = clipboardSources();
   const hasClipboard = sources.length > 0;
   const action = clipboardState?.action === "move" ? "move" : "copy";
-  $pasteBtn.classList.toggle("btn-outline-warning", clipboardState?.action === "move");
-  $pasteBtn.classList.toggle("btn-outline-primary", clipboardState?.action !== "move");
+  $pasteBtn.classList.toggle(
+    "btn-outline-warning",
+    clipboardState?.action === "move",
+  );
+  $pasteBtn.classList.toggle(
+    "btn-outline-primary",
+    clipboardState?.action !== "move",
+  );
   const canPaste = isIndex && hasClipboard && !!DATA.allow_upload;
   $pasteBtn.disabled = !canPaste;
   if (!canPaste) {
@@ -569,7 +671,10 @@ function updatePasteButton() {
     $pasteBtn.setAttribute("aria-label", `Paste ${action} ${name}`);
   } else {
     $pasteBtn.title = `Paste ${action} of ${sources.length} items into this folder`;
-    $pasteBtn.setAttribute("aria-label", `Paste ${action} ${sources.length} items`);
+    $pasteBtn.setAttribute(
+      "aria-label",
+      `Paste ${action} ${sources.length} items`,
+    );
   }
 }
 
@@ -589,13 +694,22 @@ function setupSelectionMode() {
   $selectAllCheckbox = document.getElementById("selectAllCheckbox");
   $selectionCount = document.getElementById("selectionCount");
   $selectionDoneBtn = document.getElementById("selectionDoneBtn");
-  if (!$selectToggle || !$selectionBar || !$selectAllCheckbox || !$selectionDoneBtn) return;
+  if (
+    !$selectToggle ||
+    !$selectionBar ||
+    !$selectAllCheckbox ||
+    !$selectionDoneBtn
+  )
+    return;
 
-  const hasSelectable = Array.isArray(DATA.paths) &&
+  const hasSelectable =
+    Array.isArray(DATA.paths) &&
     DATA.paths.some((file) => file && (file.allow_upload || file.allow_delete));
   $selectToggle.classList.remove("hidden");
   $selectToggle.disabled = !hasSelectable;
-  $selectToggle.title = hasSelectable ? "Select items" : "No selectable items in this folder";
+  $selectToggle.title = hasSelectable
+    ? "Select items"
+    : "No selectable items in this folder";
   $selectToggle.setAttribute("aria-label", "Select items");
   $selectToggle.addEventListener("click", () => {
     if (!$selectToggle.disabled) setSelectionMode(!selectionMode);
@@ -643,9 +757,17 @@ function setSelectionMode(enabled) {
   if ($selectionBar) $selectionBar.classList.toggle("hidden", !selectionMode);
   if ($selectToggle) {
     $selectToggle.classList.toggle("active", selectionMode);
-    $selectToggle.setAttribute("aria-pressed", selectionMode ? "true" : "false");
-    $selectToggle.title = selectionMode ? "Exit selection mode" : "Select items";
-    $selectToggle.setAttribute("aria-label", selectionMode ? "Exit selection mode" : "Select items");
+    $selectToggle.setAttribute(
+      "aria-pressed",
+      selectionMode ? "true" : "false",
+    );
+    $selectToggle.title = selectionMode
+      ? "Exit selection mode"
+      : "Select items";
+    $selectToggle.setAttribute(
+      "aria-label",
+      selectionMode ? "Exit selection mode" : "Select items",
+    );
   }
   syncSelectionDom();
 }
@@ -655,7 +777,9 @@ function syncSelectionDom() {
     const index = Number(checkbox.dataset.pathIndex);
     const checked = selectedIndexes.has(index);
     checkbox.checked = checked;
-    const container = checkbox.closest("tr[data-path-index], .path-card[data-path-index]");
+    const container = checkbox.closest(
+      "tr[data-path-index], .path-card[data-path-index]",
+    );
     if (container) container.classList.toggle("selected", checked);
   });
   updateSelectionUI();
@@ -674,7 +798,9 @@ function handlePathSelectionChange(event) {
 function handlePathSelectionClick(event) {
   if (!selectionMode) return;
   if (event.target.closest(".path-select-checkbox")) return;
-  const container = event.target.closest("tr[data-path-index], .path-card[data-path-index]");
+  const container = event.target.closest(
+    "tr[data-path-index], .path-card[data-path-index]",
+  );
   if (!container) return;
   event.preventDefault();
   const index = Number(container.dataset.pathIndex);
@@ -688,15 +814,21 @@ function updateSelectionUI() {
   if (!$selectionBar) return;
   const entries = selectedEntries();
   const total = DATA.paths ? DATA.paths.filter((file) => !!file).length : 0;
-  if ($selectionCount) $selectionCount.textContent = `${entries.length} selected`;
+  if ($selectionCount)
+    $selectionCount.textContent = `${entries.length} selected`;
   if ($selectAllCheckbox) {
     $selectAllCheckbox.disabled = total === 0;
     $selectAllCheckbox.checked = total > 0 && entries.length === total;
-    $selectAllCheckbox.indeterminate = entries.length > 0 && entries.length < total;
+    $selectAllCheckbox.indeterminate =
+      entries.length > 0 && entries.length < total;
   }
-  const canCopy = entries.length > 0 && entries.every(({ file }) => file.allow_upload);
-  const canMove = entries.length > 0 && entries.every(({ file }) => file.allow_upload && file.allow_delete);
-  const canDelete = entries.length > 0 && entries.every(({ file }) => file.allow_delete);
+  const canCopy =
+    entries.length > 0 && entries.every(({ file }) => file.allow_upload);
+  const canMove =
+    entries.length > 0 &&
+    entries.every(({ file }) => file.allow_upload && file.allow_delete);
+  const canDelete =
+    entries.length > 0 && entries.every(({ file }) => file.allow_delete);
   setBulkActionState("copy", canCopy, entries.length);
   setBulkActionState("move", canMove, entries.length);
   setBulkActionState("delete", canDelete, entries.length);
@@ -704,7 +836,9 @@ function updateSelectionUI() {
 
 function setBulkActionState(action, enabled, count) {
   if (!$selectionBar) return;
-  const btn = $selectionBar.querySelector(`[data-selection-action="${action}"]`);
+  const btn = $selectionBar.querySelector(
+    `[data-selection-action="${action}"]`,
+  );
   if (!btn) return;
   btn.disabled = !enabled;
   let title;
@@ -720,31 +854,50 @@ function setBulkActionState(action, enabled, count) {
 }
 
 function selectedRootPaths() {
-  return selectedEntries().map(({ file }) => joinRootPath(DATA.href, file.name));
+  return selectedEntries().map(({ file }) =>
+    joinRootPath(DATA.href, file.name),
+  );
 }
 
 function copySelectedPaths() {
   const entries = selectedEntries();
-  if (entries.length === 0 || !entries.every(({ file }) => file.allow_upload)) return;
+  if (entries.length === 0 || !entries.every(({ file }) => file.allow_upload))
+    return;
   const sources = selectedRootPaths();
   setClipboard("copy", sources);
   if (sources.length === 1) {
-    showToast(`Copied ${sources[0]}. Navigate to a destination folder and click Paste.`, "primary");
+    showToast(
+      `Copied ${sources[0]}. Navigate to a destination folder and click Paste.`,
+      "primary",
+    );
   } else {
-    showToast(`Copied ${sources.length} items. Navigate to a destination folder and click Paste.`, "primary");
+    showToast(
+      `Copied ${sources.length} items. Navigate to a destination folder and click Paste.`,
+      "primary",
+    );
   }
   setSelectionMode(false);
 }
 
 function moveSelectedPaths() {
   const entries = selectedEntries();
-  if (entries.length === 0 || !entries.every(({ file }) => file.allow_upload && file.allow_delete)) return;
+  if (
+    entries.length === 0 ||
+    !entries.every(({ file }) => file.allow_upload && file.allow_delete)
+  )
+    return;
   const sources = selectedRootPaths();
   setClipboard("move", sources);
   if (sources.length === 1) {
-    showToast(`Ready to move ${sources[0]}. Navigate to a destination folder and click Paste.`, "primary");
+    showToast(
+      `Ready to move ${sources[0]}. Navigate to a destination folder and click Paste.`,
+      "primary",
+    );
   } else {
-    showToast(`Ready to move ${sources.length} items. Navigate to a destination folder and click Paste.`, "primary");
+    showToast(
+      `Ready to move ${sources.length} items. Navigate to a destination folder and click Paste.`,
+      "primary",
+    );
   }
   setSelectionMode(false);
 }
@@ -794,7 +947,9 @@ class Uploader {
   upload() {
     const { idx, name, url } = this;
     const encodedName = encodedStr(name);
-    $uploadersBody.insertAdjacentHTML("beforeend", `
+    $uploadersBody.insertAdjacentHTML(
+      "beforeend",
+      `
   <tr id="upload${idx}" class="uploader">
     <td class="path cell-icon">
       ${getPathSvg()}
@@ -807,7 +962,8 @@ class Uploader {
     <td class="cell-percent" id="uploadPercent${idx}"></td>
     <td class="cell-speed d-none d-md-table-cell" id="uploadSpeed${idx}"></td>
     <td class="cell-eta d-none d-md-table-cell" id="uploadEta${idx}"></td>
-  </tr>`);
+  </tr>`,
+    );
     $uploadersTable.classList.remove("hidden");
     $emptyFolder.classList.add("hidden");
     this.$status = document.getElementById(`uploadStatus${idx}`);
@@ -818,7 +974,7 @@ class Uploader {
     this.$status.textContent = "-";
     this.$percent.textContent = formatPercent(0);
     this.$size.textContent = formatUploadSize(0, this.file.size);
-    this.$status.addEventListener("click", e => {
+    this.$status.addEventListener("click", (e) => {
       const retryBtn = e.target.closest(".retry-btn");
       if (!retryBtn) return;
       const matches = /^retry(\d+)$/.exec(retryBtn.id);
@@ -844,7 +1000,7 @@ class Uploader {
     this.$status.innerHTML = ICONS.uploading;
 
     const ajax = new XMLHttpRequest();
-    ajax.upload.addEventListener("progress", e => this.progress(e), false);
+    ajax.upload.addEventListener("progress", (e) => this.progress(e), false);
     ajax.addEventListener("readystatechange", () => {
       if (ajax.readyState === 4) {
         if (ajax.status >= 200 && ajax.status < 300) {
@@ -864,7 +1020,7 @@ class Uploader {
           }
         }
       }
-    })
+    });
     ajax.addEventListener("error", () => this.fail(), false);
     ajax.addEventListener("abort", () => this.fail(), false);
     if (this.uploadOffset > 0) {
@@ -900,10 +1056,16 @@ class Uploader {
     const uploadedSize = event.loaded + this.uploadOffset;
     const [speedValue, speedUnit] = formatFileSize(this.currentSpeed);
     this.$status.innerHTML = ICONS.uploading;
-    this.$percent.textContent = formatPercent((uploadedSize / this.file.size) * 100);
+    this.$percent.textContent = formatPercent(
+      (uploadedSize / this.file.size) * 100,
+    );
     this.$size.textContent = formatUploadSize(uploadedSize, this.file.size);
     this.$speed.textContent = `${speedValue} ${speedUnit}/s`;
-    this.$eta.textContent = formatDuration(this.currentSpeed > 0 ? (event.total - event.loaded) / this.currentSpeed : Infinity);
+    this.$eta.textContent = formatDuration(
+      this.currentSpeed > 0
+        ? (event.total - event.loaded) / this.currentSpeed
+        : Infinity,
+    );
   }
 
   /**
@@ -925,7 +1087,7 @@ class Uploader {
     const iOldest = this.speedRecords < records ? 0 : (iLatest + 1) % records;
     const duration = this.speedTimes[iLatest] - this.speedTimes[iOldest];
     const delta = this.speedAmounts[iLatest] - this.speedAmounts[iOldest];
-    this.currentSpeed = duration > 0 ? delta / duration * 1000 : 0;
+    this.currentSpeed = duration > 0 ? (delta / duration) * 1000 : 0;
   }
 
   complete() {
@@ -960,7 +1122,6 @@ Uploader.auth = false;
  */
 Uploader.queues = [];
 
-
 Uploader.runQueue = async () => {
   if (Uploader.runnings >= DUCK_FS_MAX_UPLOADINGS) return;
   if (Uploader.queues.length == 0) return;
@@ -975,7 +1136,7 @@ Uploader.runQueue = async () => {
     }
   }
   uploader.ajax();
-}
+};
 
 /**
  * Add breadcrumb
@@ -1002,14 +1163,23 @@ function addBreadcrumb(href, uri_prefix) {
     }
     const encodedName = encodedStr(name);
     if (i === 0) {
-      $breadcrumb.insertAdjacentHTML("beforeend", `<a href="${path}" title="Root">${ICONS.home}</a>`);
+      $breadcrumb.insertAdjacentHTML(
+        "beforeend",
+        `<a href="${path}" title="Root">${ICONS.home}</a>`,
+      );
     } else if (i === len - 1) {
       $breadcrumb.insertAdjacentHTML("beforeend", `<b>${encodedName}</b>`);
     } else {
-      $breadcrumb.insertAdjacentHTML("beforeend", `<a href="${path}">${encodedName}</a>`);
+      $breadcrumb.insertAdjacentHTML(
+        "beforeend",
+        `<a href="${path}">${encodedName}</a>`,
+      );
     }
     if (i !== len - 1) {
-      $breadcrumb.insertAdjacentHTML("beforeend", `<span class="separator">/</span>`);
+      $breadcrumb.insertAdjacentHTML(
+        "beforeend",
+        `<span class="separator">/</span>`,
+      );
     }
   }
 }
@@ -1079,31 +1249,40 @@ function renderPathsTableHead() {
       name: "size",
       className: "",
       text: "Size",
-    }
+    },
   ];
-  $pathsTableHead.insertAdjacentHTML("beforeend", `
+  $pathsTableHead.insertAdjacentHTML(
+    "beforeend",
+    `
     <tr>
       <th class="cell-select" aria-label="Select"></th>
       <th class="cell-icon" aria-hidden="true"></th>
-      ${headerItems.map(item => {
-    let svg = ICONS.sort;
-    let order = "desc";
-    if (PARAMS.sort === item.name) {
-      if (PARAMS.order === "desc") {
-        order = "asc";
-        svg = ICONS.sortDesc;
-      } else {
-        svg = ICONS.sortAsc;
-      }
-    }
-    const qs = new URLSearchParams({ ...PARAMS, order, sort: item.name }).toString();
-    const icon = `<span>${svg}</span>`
-    const className = item.className ? ` ${item.className}` : "";
-    return `<th class="cell-${item.name}${className}"><a href="?${qs}">${item.text}${icon}</a></th>`
-  }).join("\n")}
+      ${headerItems
+        .map((item) => {
+          let svg = ICONS.sort;
+          let order = "desc";
+          if (PARAMS.sort === item.name) {
+            if (PARAMS.order === "desc") {
+              order = "asc";
+              svg = ICONS.sortDesc;
+            } else {
+              svg = ICONS.sortAsc;
+            }
+          }
+          const qs = new URLSearchParams({
+            ...PARAMS,
+            order,
+            sort: item.name,
+          }).toString();
+          const icon = `<span>${svg}</span>`;
+          const className = item.className ? ` ${item.className}` : "";
+          return `<th class="cell-${item.name}${className}"><a href="?${qs}">${item.text}${icon}</a></th>`;
+        })
+        .join("\n")}
       <th class="cell-actions">Actions</th>
     </tr>
-  `);
+  `,
+  );
 }
 
 /**
@@ -1230,20 +1409,32 @@ function addPath(file, index, showMove, showCopy, showDelete) {
     if (canCopy) {
       actionCopy = `<button type="button" onclick="copyPath(${index})" class="${actionBtnClass("copy")}" title="Copy" aria-label="Copy">${ICONS.copy}</button>`;
     } else {
-      actionCopy = disabledAction(ICONS.copy, `Cannot copy: ${deniedReason(file, "copy")}`, "copy");
+      actionCopy = disabledAction(
+        ICONS.copy,
+        `Cannot copy: ${deniedReason(file, "copy")}`,
+        "copy",
+      );
     }
   }
   if (showMove) {
     if (canMove) {
       actionMove = `<button type="button" onclick="movePath(${index})" class="${actionBtnClass("move")}" title="Move" aria-label="Move">${ICONS.move}</button>`;
     } else {
-      actionMove = disabledAction(ICONS.move, `Cannot move: ${deniedReason(file, "move")}`, "move");
+      actionMove = disabledAction(
+        ICONS.move,
+        `Cannot move: ${deniedReason(file, "move")}`,
+        "move",
+      );
     }
     if (!isDir) {
       if (canEdit) {
         actionEdit = `<a class="${actionBtnClass("edit")}" title="Edit file" target="_blank" rel="noopener" href="${url}?edit">${ICONS.edit}</a>`;
       } else {
-        actionEdit = disabledAction(ICONS.edit, `Cannot edit: ${deniedReason(file, "edit")}`, "edit");
+        actionEdit = disabledAction(
+          ICONS.edit,
+          `Cannot edit: ${deniedReason(file, "edit")}`,
+          "edit",
+        );
       }
     }
   }
@@ -1251,7 +1442,11 @@ function addPath(file, index, showMove, showCopy, showDelete) {
     if (file.allow_delete) {
       actionDelete = `<button type="button" onclick="deletePath(${index})" class="${actionBtnClass("delete")}" title="Delete" aria-label="Delete">${ICONS.delete}</button>`;
     } else {
-      actionDelete = disabledAction(ICONS.delete, `Cannot delete: ${deniedReason(file, "delete")}`, "delete");
+      actionDelete = disabledAction(
+        ICONS.delete,
+        `Cannot delete: ${deniedReason(file, "delete")}`,
+        "delete",
+      );
     }
   }
   if (!canEdit && !isDir) {
@@ -1272,11 +1467,15 @@ function addPath(file, index, showMove, showCopy, showDelete) {
     ${actionMove}
     ${actionDelete}`;
 
-  let sizeDisplay = isDir ? formatDirSize(file.size).trim() : formatFileSize(file.size).join(" ");
+  let sizeDisplay = isDir
+    ? formatDirSize(file.size).trim()
+    : formatFileSize(file.size).join(" ");
 
   const selectLabel = escapeHtml(file.name);
 
-  $pathsTableBody.insertAdjacentHTML("beforeend", `
+  $pathsTableBody.insertAdjacentHTML(
+    "beforeend",
+    `
 <tr id="addPath${index}" data-path-index="${index}">
   <td class="cell-select">
     <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
@@ -1290,9 +1489,12 @@ function addPath(file, index, showMove, showCopy, showDelete) {
   <td class="cell-mtime d-none d-md-table-cell">${formatMtime(file.mtime)}</td>
   <td class="cell-size">${sizeDisplay}</td>
   <td class="cell-actions">${listActionButtons}</td>
-</tr>`);
+</tr>`,
+  );
 
-  $pathsGrid.insertAdjacentHTML("beforeend", `
+  $pathsGrid.insertAdjacentHTML(
+    "beforeend",
+    `
 <div class="path-card" id="gridPath${index}" data-path-index="${index}">
   <div class="path-card-select">
     <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
@@ -1306,19 +1508,28 @@ function addPath(file, index, showMove, showCopy, showDelete) {
     </div>
   </div>
   <div class="path-actions">${gridActionButtons}</div>
-</div>`);
+</div>`,
+  );
 }
 
 function setupDropzone() {
-  ["drag", "dragstart", "dragend", "dragover", "dragenter", "dragleave", "drop"].forEach(name => {
-    document.addEventListener(name, e => {
+  [
+    "drag",
+    "dragstart",
+    "dragend",
+    "dragover",
+    "dragenter",
+    "dragleave",
+    "drop",
+  ].forEach((name) => {
+    document.addEventListener(name, (e) => {
       e.preventDefault();
       e.stopPropagation();
     });
   });
-  document.addEventListener("drop", async e => {
+  document.addEventListener("drop", async (e) => {
     if (!e.dataTransfer.items[0].webkitGetAsEntry) {
-      const files = Array.from(e.dataTransfer.files).filter(v => v.size > 0);
+      const files = Array.from(e.dataTransfer.files).filter((v) => v.size > 0);
       for (const file of files) {
         new Uploader(file, []).upload();
       }
@@ -1343,15 +1554,15 @@ async function setupAuth() {
     $loginBtn.addEventListener("click", async () => {
       try {
         await checkAuth("login");
-      } catch { }
+      } catch {}
       location.reload();
     });
   }
 }
 
 function setupDownloadWithToken() {
-  document.querySelectorAll("a.dlwt").forEach(link => {
-    link.addEventListener("click", async e => {
+  document.querySelectorAll("a.dlwt").forEach((link) => {
+    link.addEventListener("click", async (e) => {
       e.preventDefault();
       try {
         const link = e.currentTarget || e.target;
@@ -1402,7 +1613,7 @@ function setupSearch() {
     $search?.focus();
   };
 
-  $searchbar.addEventListener("submit", event => {
+  $searchbar.addEventListener("submit", (event) => {
     event.preventDefault();
     const formData = new FormData($searchbar);
     const q = formData.get("q");
@@ -1452,10 +1663,12 @@ function setupUploadFile() {
   if ($label) {
     $label.classList.toggle("disabled", !enabled);
     $label.setAttribute("aria-disabled", enabled ? "false" : "true");
-    $label.title = enabled ? "Upload files/folders" : "Upload is disabled in this folder";
+    $label.title = enabled
+      ? "Upload files/folders"
+      : "Upload is disabled in this folder";
   }
   if (!enabled) return;
-  $input.addEventListener("change", async e => {
+  $input.addEventListener("change", async (e) => {
     const files = e.target.files;
     for (let file of files) {
       new Uploader(file, []).upload();
@@ -1468,7 +1681,9 @@ function setupNewFolder() {
   $newFolder.classList.remove("hidden");
   const enabled = !!DATA.allow_upload;
   $newFolder.disabled = !enabled;
-  $newFolder.title = enabled ? "New folder" : "New folder is unavailable in this folder";
+  $newFolder.title = enabled
+    ? "New folder"
+    : "New folder is unavailable in this folder";
   if (!enabled) return;
   $newFolder.addEventListener("click", () => {
     const name = prompt("Enter folder name");
@@ -1481,7 +1696,9 @@ function setupNewFile() {
   $newFile.classList.remove("hidden");
   const enabled = !!DATA.allow_upload;
   $newFile.disabled = !enabled;
-  $newFile.title = enabled ? "New File" : "New file is unavailable in this folder";
+  $newFile.title = enabled
+    ? "New File"
+    : "New file is unavailable in this folder";
   if (!enabled) return;
   $newFile.addEventListener("click", () => {
     const name = prompt("Enter file name");
@@ -1509,7 +1726,10 @@ async function setupEditorPage() {
       $moveFile.addEventListener("click", () => {
         const sourcePath = normalizeHref(DATA.href);
         setClipboard("move", sourcePath);
-        showToast(`Ready to move ${sourcePath}. Navigate to a destination folder and click Paste.`, "primary");
+        showToast(
+          `Ready to move ${sourcePath}. Navigate to a destination folder and click Paste.`,
+          "primary",
+        );
       });
     }
 
@@ -1538,11 +1758,15 @@ async function setupEditorPage() {
     const $notEditable = document.querySelector(".not-editable");
     const url = baseUrl();
     const ext = extName(baseName(url));
-    if (IFRAME_FORMATS.find(v => v === ext)) {
-      $notEditable.insertAdjacentHTML("afterend", `<iframe src="${url}" sandbox width="100%" height="${window.innerHeight - 100}px"></iframe>`);
+    if (IFRAME_FORMATS.find((v) => v === ext)) {
+      $notEditable.insertAdjacentHTML(
+        "afterend",
+        `<iframe src="${url}" sandbox width="100%" height="${window.innerHeight - 100}px"></iframe>`,
+      );
     } else {
       $notEditable.classList.remove("hidden");
-      $notEditable.textContent = "Cannot edit because file is too large or binary.";
+      $notEditable.textContent =
+        "Cannot edit because file is too large or binary.";
     }
     return;
   }
@@ -1610,17 +1834,21 @@ async function doDeletePath(name, url, cb) {
 
 async function deleteSelectedPaths() {
   const entries = selectedEntries();
-  if (entries.length === 0 || !entries.every(({ file }) => file.allow_delete)) return;
-  const prompt = entries.length === 1
-    ? `Delete \`${entries[0].file.name}\`?`
-    : `Delete ${entries.length} selected items?`;
+  if (entries.length === 0 || !entries.every(({ file }) => file.allow_delete))
+    return;
+  const prompt =
+    entries.length === 1
+      ? `Delete \`${entries[0].file.name}\`?`
+      : `Delete ${entries.length} selected items?`;
   if (!confirm(prompt)) return;
   try {
     await checkAuth();
   } catch (err) {
-    alert(entries.length === 1
-      ? deleteErrorText(entries[0].file.name, err)
-      : `Cannot delete selected items: ${err.message}`);
+    alert(
+      entries.length === 1
+        ? deleteErrorText(entries[0].file.name, err)
+        : `Cannot delete selected items: ${err.message}`,
+    );
     return;
   }
 
@@ -1651,7 +1879,11 @@ async function deleteSelectedPaths() {
     showToast(`Deleted ${deleted} item${deleted === 1 ? "" : "s"}`, "success");
   }
   if (failures.length > 0) {
-    alert(failures.map(({ file, err }) => deleteErrorText(file.name, err)).join("\n"));
+    alert(
+      failures
+        .map(({ file, err }) => deleteErrorText(file.name, err))
+        .join("\n"),
+    );
   }
 }
 
@@ -1667,7 +1899,7 @@ function joinRootPath(href, name) {
 }
 
 function rootPathToUrl(rootPath) {
-  const parts = rootPath.split("/").filter(v => v.length > 0);
+  const parts = rootPath.split("/").filter((v) => v.length > 0);
   return DATA.uri_prefix + parts.map(encodeURIComponent).join("/");
 }
 
@@ -1680,7 +1912,10 @@ function copyPath(index) {
   if (!file) return;
   const sourcePath = joinRootPath(DATA.href, file.name);
   setClipboard("copy", sourcePath);
-  showToast(`Copied ${sourcePath}. Navigate to a destination folder and click Paste.`, "primary");
+  showToast(
+    `Copied ${sourcePath}. Navigate to a destination folder and click Paste.`,
+    "primary",
+  );
 }
 
 /**
@@ -1692,7 +1927,10 @@ function movePath(index) {
   if (!file) return;
   const sourcePath = joinRootPath(DATA.href, file.name);
   setClipboard("move", sourcePath);
-  showToast(`Ready to move ${sourcePath}. Navigate to a destination folder and click Paste.`, "primary");
+  showToast(
+    `Ready to move ${sourcePath}. Navigate to a destination folder and click Paste.`,
+    "primary",
+  );
 }
 
 let conflictModalResolver = null;
@@ -1708,13 +1946,17 @@ function setupConflictModal() {
     }
   });
   modalEl.addEventListener("shown.bs.modal", () => {
-    const selected = modalEl.querySelector('input[name="conflictPolicy"]:checked');
+    const selected = modalEl.querySelector(
+      'input[name="conflictPolicy"]:checked',
+    );
     if (selected) selected.focus();
   });
   const confirmBtn = document.getElementById("conflictConfirmBtn");
   if (confirmBtn) {
     confirmBtn.addEventListener("click", () => {
-      const selected = modalEl.querySelector('input[name="conflictPolicy"]:checked');
+      const selected = modalEl.querySelector(
+        'input[name="conflictPolicy"]:checked',
+      );
       finishConflictModal(selected ? selected.value : null);
     });
   }
@@ -1776,7 +2018,10 @@ async function collectPasteConflicts(jobs) {
   const dirCache = new Map();
   const getDirMap = (dir) => {
     if (!dirCache.has(dir)) {
-      dirCache.set(dir, fetchDirItemMap(dir).catch(() => null));
+      dirCache.set(
+        dir,
+        fetchDirItemMap(dir).catch(() => null),
+      );
     }
     return dirCache.get(dir);
   };
@@ -1828,7 +2073,9 @@ function conflictBadgesHtml(conflict) {
       badges.push(`<span class="badge text-bg-info">Source newer</span>`);
     }
     if ((src.size || 0) !== (dst.size || 0)) {
-      badges.push(`<span class="badge text-bg-warning">Item count differs</span>`);
+      badges.push(
+        `<span class="badge text-bg-warning">Item count differs</span>`,
+      );
     }
     return badges.join("");
   }
@@ -1839,7 +2086,9 @@ function conflictBadgesHtml(conflict) {
     badges.push(`<span class="badge text-bg-warning">Size differs</span>`);
   }
   if (badges.length === 0) {
-    badges.push(`<span class="badge text-bg-secondary">Same size and date</span>`);
+    badges.push(
+      `<span class="badge text-bg-secondary">Same size and date</span>`,
+    );
   }
   return badges.join("");
 }
@@ -1853,11 +2102,12 @@ function renderConflictModal(conflicts) {
   }
   if (!list) return;
   const shown = conflicts.slice(0, 5);
-  const items = shown.map((conflict) => {
-    const label = conflict.name || conflict.source;
-    const srcText = formatConflictMeta(conflict.sourceMeta);
-    const dstText = formatConflictMeta(conflict.destMeta);
-    return `
+  const items = shown
+    .map((conflict) => {
+      const label = conflict.name || conflict.source;
+      const srcText = formatConflictMeta(conflict.sourceMeta);
+      const dstText = formatConflictMeta(conflict.destMeta);
+      return `
       <div class="conflict-item">
         <div class="conflict-name">${escapeHtml(label)}</div>
         <div class="conflict-compare">
@@ -1866,23 +2116,28 @@ function renderConflictModal(conflicts) {
         </div>
         <div class="conflict-badges">${conflictBadgesHtml(conflict)}</div>
       </div>`;
-  }).join("");
-  const more = conflicts.length > shown.length
-    ? `<div class="text-secondary small">…and ${conflicts.length - shown.length} more</div>`
-    : "";
+    })
+    .join("");
+  const more =
+    conflicts.length > shown.length
+      ? `<div class="text-secondary small">…and ${conflicts.length - shown.length} more</div>`
+      : "";
   list.innerHTML = items + more;
 }
 
 function askConflictPolicy(conflicts) {
   const modalEl = document.getElementById("conflictModal");
   if (!modalEl || !window.bootstrap?.Modal) {
-    const prompt = conflicts.length === 1
-      ? "Override existing file or folder?"
-      : `Override ${conflicts.length} existing files or folders?`;
+    const prompt =
+      conflicts.length === 1
+        ? "Override existing file or folder?"
+        : `Override ${conflicts.length} existing files or folders?`;
     return Promise.resolve(confirm(prompt) ? "overwrite" : null);
   }
   renderConflictModal(conflicts);
-  const defaultRadio = modalEl.querySelector('input[name="conflictPolicy"][value="newer-or-different-size"]');
+  const defaultRadio = modalEl.querySelector(
+    'input[name="conflictPolicy"][value="newer-or-different-size"]',
+  );
   if (defaultRadio) defaultRadio.checked = true;
   if (conflictModalResolver) {
     const previous = conflictModalResolver;
@@ -1935,7 +2190,12 @@ async function pasteClipboard() {
     const failures = [];
     for (const job of jobs) {
       try {
-        const task = await startTask(action, job.source, job.destination, conflictPolicy);
+        const task = await startTask(
+          action,
+          job.source,
+          job.destination,
+          conflictPolicy,
+        );
         if (task && isActiveStatus(task.status)) started++;
         startedSources.push(job.source);
       } catch (err) {
@@ -1949,7 +2209,10 @@ async function pasteClipboard() {
       if (jobs.length === 1) {
         showToast(`${capitalize(action)} started in the background`, "primary");
       } else {
-        showToast(`${capitalize(action)} started for ${started} item${started === 1 ? "" : "s"} in the background`, "primary");
+        showToast(
+          `${capitalize(action)} started for ${started} item${started === 1 ? "" : "s"} in the background`,
+          "primary",
+        );
       }
     }
     for (const { job, err } of failures) {
@@ -1975,7 +2238,7 @@ async function startTask(action, source, destination, conflict = "overwrite") {
   await assertResOK(res);
   const task = await res.json();
   registerTask(task);
-  pollTasks().catch(() => { });
+  pollTasks().catch(() => {});
   return task;
 }
 
@@ -1983,12 +2246,20 @@ function reportTaskError(action, source, destination, err) {
   const verb = action === "copy" ? "copy" : "move";
   const gerund = action === "copy" ? "copying" : "moving";
   if (err.code === "readonly-descendant") {
-    alert(`Cannot ${verb} \`${source}\`: the directory contains read-only entries`);
+    alert(
+      `Cannot ${verb} \`${source}\`: the directory contains read-only entries`,
+    );
   } else if (err.code === "upload-disabled" || err.code === "delete-disabled") {
     alert(`Cannot ${verb} \`${source}\`: ${gerund} is disabled`);
   } else if (err.code === "too-many-tasks") {
-    alert(`Cannot ${verb} \`${source}\`: too many background tasks are already pending`);
-  } else if (err.code === "invalid-task" || err.code === "invalid-path" || err.code === "invalid-destination") {
+    alert(
+      `Cannot ${verb} \`${source}\`: too many background tasks are already pending`,
+    );
+  } else if (
+    err.code === "invalid-task" ||
+    err.code === "invalid-path" ||
+    err.code === "invalid-destination"
+  ) {
     alert(`Cannot ${verb} \`${source}\` to \`${destination}\`: ${err.message}`);
   } else if (err.code === "forbidden") {
     alert(`Cannot ${verb} \`${source}\`: ${err.message}`);
@@ -2049,7 +2320,7 @@ function logout() {
   xhr.open("LOGOUT", url, true, DATA.user);
   xhr.onload = () => {
     location.href = url;
-  }
+  };
   xhr.send();
 }
 
@@ -2101,13 +2372,13 @@ async function createFile(name) {
 async function addFileEntries(entries, dirs) {
   for (const entry of entries) {
     if (entry.isFile) {
-      entry.file(file => {
+      entry.file((file) => {
         new Uploader(file, dirs).upload();
       });
     } else if (entry.isDirectory) {
       const dirReader = entry.createReader();
 
-      const successCallback = entries => {
+      const successCallback = (entries) => {
         if (entries.length > 0) {
           addFileEntries(entries, [...dirs, entry.name]);
           dirReader.readEntries(successCallback);
@@ -2154,16 +2425,16 @@ function setupTaskUI() {
 }
 
 function startTaskPolling() {
-  pollTasks().catch(() => { });
+  pollTasks().catch(() => {});
   if (taskPollTimer) clearInterval(taskPollTimer);
   taskPollTimer = setInterval(() => {
     if (!document.hidden) {
-      pollTasks().catch(() => { });
+      pollTasks().catch(() => {});
     }
   }, TASKS_POLL_INTERVAL);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
-      pollTasks().catch(() => { });
+      pollTasks().catch(() => {});
     }
   });
 }
@@ -2236,7 +2507,7 @@ async function cancelTask(id) {
     markTaskFinished(task.id);
   }
   renderTasksUI();
-  pollTasks().catch(() => { });
+  pollTasks().catch(() => {});
 }
 
 function handleTaskFinished(task) {
@@ -2244,13 +2515,23 @@ function handleTaskFinished(task) {
   let message = `${action} ${task.status}: ${task.source} → ${task.destination}`;
   if (task.status === "completed") {
     const skipped = task.skipped > 0 ? ` (${task.skipped} skipped)` : "";
-    showToast(`${action} completed: ${task.source} → ${task.destination}${skipped}`, "success");
+    showToast(
+      `${action} completed: ${task.source} → ${task.destination}${skipped}`,
+      "success",
+    );
   } else if (task.status === "failed") {
-    showToast(`${action} failed: ${task.error || `${task.source} → ${task.destination}`}`, "danger");
+    showToast(
+      `${action} failed: ${task.error || `${task.source} → ${task.destination}`}`,
+      "danger",
+    );
   } else {
     showToast(`${action} canceled: ${task.source}`, "secondary");
   }
-  if (task.status === "completed" && DATA.kind === "Index" && isTaskInCurrentDir(task)) {
+  if (
+    task.status === "completed" &&
+    DATA.kind === "Index" &&
+    isTaskInCurrentDir(task)
+  ) {
     setTimeout(() => {
       location.reload();
     }, 600);
@@ -2261,7 +2542,8 @@ function isTaskInCurrentDir(task) {
   const current = normalizeHref(DATA.href);
   const currentPrefix = current === "/" ? "/" : `${current}/`;
   const sourcePrefix = task.source === "/" ? "/" : `${task.source}/`;
-  const destinationPrefix = task.destination === "/" ? "/" : `${task.destination}/`;
+  const destinationPrefix =
+    task.destination === "/" ? "/" : `${task.destination}/`;
   return (
     dirOfPath(task.source) === current ||
     dirOfPath(task.destination) === current ||
@@ -2296,10 +2578,16 @@ function taskPercent(task) {
     return Math.max(0, Math.min(100, task.percent));
   }
   if (task.bytes_total > 0) {
-    return Math.max(0, Math.min(100, (task.bytes_done / task.bytes_total) * 100));
+    return Math.max(
+      0,
+      Math.min(100, (task.bytes_done / task.bytes_total) * 100),
+    );
   }
   if (task.files_total > 0) {
-    return Math.max(0, Math.min(100, (task.files_done / task.files_total) * 100));
+    return Math.max(
+      0,
+      Math.min(100, (task.files_done / task.files_total) * 100),
+    );
   }
   if (task.status === "completed") return 100;
   return null;
@@ -2307,22 +2595,33 @@ function taskPercent(task) {
 
 function taskStatusLabel(status) {
   switch (status) {
-    case "queued": return "Queued";
-    case "running": return "Running";
-    case "completed": return "Completed";
-    case "failed": return "Failed";
-    case "canceled": return "Canceled";
-    default: return capitalize(status || "");
+    case "queued":
+      return "Queued";
+    case "running":
+      return "Running";
+    case "completed":
+      return "Completed";
+    case "failed":
+      return "Failed";
+    case "canceled":
+      return "Canceled";
+    default:
+      return capitalize(status || "");
   }
 }
 
 function taskStatusBadgeClass(status) {
   switch (status) {
-    case "completed": return "text-bg-success";
-    case "failed": return "text-bg-danger";
-    case "canceled": return "text-bg-secondary";
-    case "running": return "text-bg-primary";
-    default: return "text-bg-secondary";
+    case "completed":
+      return "text-bg-success";
+    case "failed":
+      return "text-bg-danger";
+    case "canceled":
+      return "text-bg-secondary";
+    case "running":
+      return "text-bg-primary";
+    default:
+      return "text-bg-secondary";
   }
 }
 
@@ -2333,11 +2632,15 @@ function taskActionBadgeClass(action) {
 function taskMetaText(task) {
   const parts = [taskStatusLabel(task.status)];
   if (task.engine) parts.push(task.engine);
-  if (task.files_total > 0) parts.push(`${task.files_done}/${task.files_total} files`);
+  if (task.files_total > 0)
+    parts.push(`${task.files_done}/${task.files_total} files`);
   if (task.skipped > 0) parts.push(`${task.skipped} skipped`);
   if (task.bytes_total > 0) {
     const unit = formatFileSize(task.bytes_total)[1];
-    const [done] = formatFileSize(Math.min(task.bytes_done, task.bytes_total), unit);
+    const [done] = formatFileSize(
+      Math.min(task.bytes_done, task.bytes_total),
+      unit,
+    );
     const [total] = formatFileSize(task.bytes_total, unit);
     parts.push(`${done}/${total} ${unit}`);
   }
@@ -2369,7 +2672,12 @@ function renderTasksUI() {
 function renderStatusBar() {
   if (!$taskStatusBar) return;
   const active = allTasks.filter((task) => isActiveStatus(task.status));
-  const finished = allTasks.filter((task) => !isActiveStatus(task.status) && sessionFinished.has(task.id) && !ignoredTaskIds.has(task.id));
+  const finished = allTasks.filter(
+    (task) =>
+      !isActiveStatus(task.status) &&
+      sessionFinished.has(task.id) &&
+      !ignoredTaskIds.has(task.id),
+  );
   const hasVisible = active.length > 0 || finished.length > 0;
   $taskStatusBar.classList.toggle("hidden", !hasVisible);
   document.body.classList.toggle("has-status-bar", hasVisible);
@@ -2383,13 +2691,17 @@ function renderStatusBar() {
   if (active.length > 0) {
     const primary = active[0];
     const overview = active.map(taskPercent).filter((v) => v != null);
-    const overall = overview.length > 0 ? overview.reduce((a, b) => a + b, 0) / overview.length : null;
+    const overall =
+      overview.length > 0
+        ? overview.reduce((a, b) => a + b, 0) / overview.length
+        : null;
     const more = active.length > 1 ? ` (+${active.length - 1} more)` : "";
     const title = `${capitalize(primary.action)} · ${primary.source} → ${primary.destination}${more}`;
     const subtitle = taskMetaText(primary);
-    const progressClass = overall == null
-      ? "progress-bar progress-bar-striped progress-bar-animated"
-      : "progress-bar";
+    const progressClass =
+      overall == null
+        ? "progress-bar progress-bar-striped progress-bar-animated"
+        : "progress-bar";
     const progressWidth = overall == null ? 100 : overall;
     if ($taskStatusIcon) {
       $taskStatusIcon.innerHTML = statusIconHtml(primary.status);
@@ -2442,20 +2754,22 @@ function renderTaskList() {
     $taskList.innerHTML = `<div class="text-secondary small text-center py-4">No background tasks</div>`;
     return;
   }
-  $taskList.innerHTML = sorted.slice(0, 100).map((task) => {
-    const pct = taskPercent(task);
-    const width = pct == null ? 0 : pct;
-    const active = isActiveStatus(task.status);
-    const progressClass = active
-      ? `progress-bar progress-bar-striped${task.status === "running" ? " progress-bar-animated" : ""}`
-      : `progress-bar${task.status === "completed" ? " bg-success" : task.status === "failed" ? " bg-danger" : ""}`;
-    const cancelBtn = active
-      ? `<button type="button" class="btn btn-sm btn-outline-danger task-cancel-btn flex-shrink-0" data-task-id="${task.id}">Cancel</button>`
-      : "";
-    const errorHtml = task.error
-      ? `<div class="task-error mt-1">${escapeHtml(task.error)}</div>`
-      : "";
-    return `
+  $taskList.innerHTML = sorted
+    .slice(0, 100)
+    .map((task) => {
+      const pct = taskPercent(task);
+      const width = pct == null ? 0 : pct;
+      const active = isActiveStatus(task.status);
+      const progressClass = active
+        ? `progress-bar progress-bar-striped${task.status === "running" ? " progress-bar-animated" : ""}`
+        : `progress-bar${task.status === "completed" ? " bg-success" : task.status === "failed" ? " bg-danger" : ""}`;
+      const cancelBtn = active
+        ? `<button type="button" class="btn btn-sm btn-outline-danger task-cancel-btn flex-shrink-0" data-task-id="${task.id}">Cancel</button>`
+        : "";
+      const errorHtml = task.error
+        ? `<div class="task-error mt-1">${escapeHtml(task.error)}</div>`
+        : "";
+      return `
       <div class="task-card" data-task-id="${task.id}">
         <div class="d-flex align-items-start gap-2">
           <span class="badge task-badge ${taskActionBadgeClass(task.action)} flex-shrink-0">${escapeHtml(task.action)}</span>
@@ -2471,7 +2785,8 @@ function renderTaskList() {
         </div>
         ${errorHtml}
       </div>`;
-  }).join("");
+    })
+    .join("");
 }
 
 function showToast(message, variant = "primary") {
@@ -2498,13 +2813,17 @@ function capitalize(value) {
 }
 
 function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  }[char]));
+  return String(value).replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char],
+  );
 }
 
 function newUrl(name) {
@@ -2519,14 +2838,19 @@ function baseUrl() {
 }
 
 function baseName(url) {
-  return decodeURIComponent(url.split("/").filter(v => v.length > 0).slice(-1)[0]);
+  return decodeURIComponent(
+    url
+      .split("/")
+      .filter((v) => v.length > 0)
+      .slice(-1)[0],
+  );
 }
 
 function extName(filename) {
-  const dotIndex = filename.lastIndexOf('.');
+  const dotIndex = filename.lastIndexOf(".");
 
   if (dotIndex === -1 || dotIndex === 0 || dotIndex === filename.length - 1) {
-    return '';
+    return "";
   }
 
   return filename.substring(dotIndex);
@@ -2562,13 +2886,21 @@ function padZero(value, size) {
 
 function formatDirSize(size) {
   const unit = size === 1 ? "item" : "items";
-  const num = size >= MAX_SUBPATHS_COUNT ? `>${MAX_SUBPATHS_COUNT - 1}` : `${size}`;
+  const num =
+    size >= MAX_SUBPATHS_COUNT ? `>${MAX_SUBPATHS_COUNT - 1}` : `${size}`;
   return ` ${num} ${unit}`;
 }
 
 function formatFileSize(size, unit) {
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.max(0, unit ? sizes.indexOf(unit) : (size > 0 ? parseInt(Math.floor(Math.log(size) / Math.log(1024))) : 0));
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.max(
+    0,
+    unit
+      ? sizes.indexOf(unit)
+      : size > 0
+        ? parseInt(Math.floor(Math.log(size) / Math.log(1024)))
+        : 0,
+  );
   const raw = size > 0 ? size / Math.pow(1024, i) : 0;
   if (i === 0) return [Math.round(raw), "B"];
   return [raw.toFixed(1), sizes[i]];
@@ -2597,13 +2929,13 @@ function formatPercent(percent) {
 
 function encodedStr(rawStr) {
   return rawStr.replace(/[\u00A0-\u9999<>\&]/g, function (i) {
-    return '&#' + i.charCodeAt(0) + ';';
+    return "&#" + i.charCodeAt(0) + ";";
   });
 }
 
 async function assertResOK(res) {
   if (!(res.status >= 200 && res.status < 300)) {
-    const err = new Error(await res.text() || `Invalid status ${res.status}`);
+    const err = new Error((await res.text()) || `Invalid status ${res.status}`);
     err.code = res.headers.get("x-duck-fs-error-code");
     throw err;
   }
@@ -2617,7 +2949,7 @@ function getEncoding(contentType) {
       return encoding.toLowerCase();
     }
   }
-  return 'utf-8';
+  return "utf-8";
 }
 
 // Parsing base64 strings with Unicode characters
@@ -2628,7 +2960,8 @@ function decodeBase64(base64String) {
   const arr = new Uint32Array(bytes.buffer, 0, Math.floor(len / 4));
   let i = 0;
   for (; i < arr.length; i++) {
-    arr[i] = binString.charCodeAt(i * 4) |
+    arr[i] =
+      binString.charCodeAt(i * 4) |
       (binString.charCodeAt(i * 4 + 1) << 8) |
       (binString.charCodeAt(i * 4 + 2) << 16) |
       (binString.charCodeAt(i * 4 + 3) << 24);

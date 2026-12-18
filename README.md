@@ -1,21 +1,21 @@
-# Duck-fs
+# duck-fs
 
 [![CI](https://github.com/vanduc1102/duck-fs/actions/workflows/ci.yaml/badge.svg)](https://github.com/vanduc1102/duck-fs/actions/workflows/ci.yaml)
 [![Crates](https://img.shields.io/crates/v/duck-fs.svg)](https://crates.io/crates/duck-fs)
 [![Docker Pulls](https://img.shields.io/docker/pulls/vanduc1102/duck-fs)](https://hub.docker.com/r/vanduc1102/duck-fs)
 
-Duck-fs is a distinctive utility file server that supports static serving, uploading, searching, accessing control, webdav...
+duck-fs is a distinctive utility file server that supports static serving, uploading, searching, accessing control, webdav...
 
 ## Screenshots
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/main-view.jpg" width="280" alt="Duck-fs folder view with list layout and action icons"><br><sub>Folder view</sub></td>
-    <td align="center"><img src="docs/screenshots/paste-conflicts.jpg" width="280" alt="Duck-fs paste conflict resolution dialog"><br><sub>Paste conflict resolution</sub></td>
+    <td align="center"><img src="docs/screenshots/main-view.jpg" width="280" alt="duck-fs folder view with list layout and action icons"><br><sub>Folder view</sub></td>
+    <td align="center"><img src="docs/screenshots/paste-conflicts.jpg" width="280" alt="duck-fs paste conflict resolution dialog"><br><sub>Paste conflict resolution</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/task-status-bar.jpg" width="280" alt="Duck-fs folder view with background task status bar"><br><sub>Background task status bar</sub></td>
-    <td align="center"><img src="docs/screenshots/background-tasks-panel.jpg" width="280" alt="Duck-fs background tasks panel"><br><sub>Background tasks panel</sub></td>
+    <td align="center"><img src="docs/screenshots/task-status-bar.jpg" width="280" alt="duck-fs folder view with background task status bar"><br><sub>Background task status bar</sub></td>
+    <td align="center"><img src="docs/screenshots/background-tasks-panel.jpg" width="280" alt="duck-fs background tasks panel"><br><sub>Background tasks panel</sub></td>
   </tr>
 </table>
 
@@ -58,7 +58,7 @@ Download from [Github Releases](https://github.com/vanduc1102/duck-fs/releases),
 ## CLI
 
 ```
-Duck-fs is a distinctive utility file server - https://github.com/vanduc1102/duck-fs
+duck-fs is a distinctive utility file server - https://github.com/vanduc1102/duck-fs
 
 Usage: duck-fs [OPTIONS] [serve-path]
 
@@ -241,7 +241,7 @@ curl http://127.0.0.1:5000/__duck-fs__/health
 
 ### Access Control
 
-Duck-fs supports account based access control. You can control who can do what on which path with `--auth`/`-a`.
+duck-fs supports account based access control. You can control who can do what on which path with `--auth`/`-a`.
 
 ```
 duck-fs -a admin:admin@/:rw -a guest:guest@/
@@ -266,7 +266,7 @@ Permissions are evaluated against both the request path and the canonical path i
 
 #### Hashed Password
 
-Duck-fs supports the use of sha-512 hashed password.
+duck-fs supports the use of sha-512 hashed password.
 
 Create hashed password:
 
@@ -285,12 +285,12 @@ duck-fs -a 'admin:$6$tWMB51u6Kb2ui3wd$5gVHP92V9kZcMwQeKTjyTRgySsYJu471Jb1I6iHQ8i
 
 Two important things for hashed passwords:
 
-1. Duck-fs only supports sha-512 hashed passwords, so ensure that the password string always starts with `$6$`.
+1. duck-fs only supports sha-512 hashed passwords, so ensure that the password string always starts with `$6$`.
 2. Digest authentication does not function properly with hashed passwords.
 
 ### Hide Paths
 
-Duck-fs supports hiding paths from directory listings via option `--hidden <glob>,...`.
+duck-fs supports hiding paths from directory listings via option `--hidden <glob>,...`.
 
 ```
 duck-fs --hidden .git,.DS_Store,tmp
@@ -307,7 +307,7 @@ duck-fs --hidden '*.log' --hidden '*.lock'
 
 ### Log Format
 
-Duck-fs supports customize http log format with option `--log-format`.
+duck-fs supports customize http log format with option `--log-format`.
 
 The log format can use following variables.
 
@@ -430,7 +430,7 @@ tls-key: tests/data/key_pkcs1.pem
 
 ### Customize UI
 
-Duck-fs allows users to customize the UI with your own assets.
+duck-fs allows users to customize the UI with your own assets.
 
 ```
 duck-fs --assets my-assets-dir/

@@ -10,21 +10,47 @@ use std::process::{Command, Stdio};
 fn assets(server: TestServer) -> Result<(), Error> {
     let ver = env!("CARGO_PKG_VERSION");
     let resp = reqwest::blocking::get(server.url())?;
-    let index_js = format!("/__dufs_v{ver}__/index.js");
-    let index_css = format!("/__dufs_v{ver}__/index.css");
-    let favicon_ico = format!("/__dufs_v{ver}__/favicon.ico");
+    let index_js = format!("/__duck-fs_v{ver}__/index.js");
+    let index_css = format!("/__duck-fs_v{ver}__/index.css");
+    let bootstrap_css = format!("/__duck-fs_v{ver}__/bootstrap.min.css");
+    let bootstrap_js = format!("/__duck-fs_v{ver}__/bootstrap.bundle.min.js");
+    let favicon_ico = format!("/__duck-fs_v{ver}__/favicon.ico");
     let text = resp.text()?;
     println!("{text}");
     assert!(text.contains(&format!(r#"href="{index_css}""#)));
+    assert!(text.contains(&format!(r#"href="{bootstrap_css}""#)));
     assert!(text.contains(&format!(r#"href="{favicon_ico}""#)));
+    assert!(text.contains(&format!(r#"src="{bootstrap_js}""#)));
     assert!(text.contains(&format!(r#"src="{index_js}""#)));
+    Ok(())
+}
+
+#[rstest]
+fn asset_bootstrap(server: TestServer) -> Result<(), Error> {
+    let ver = env!("CARGO_PKG_VERSION");
+    let css = format!("{}__duck-fs_v{ver}__/bootstrap.min.css", server.url());
+    let resp = reqwest::blocking::get(css)?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        resp.headers().get("content-type").unwrap(),
+        "text/css; charset=UTF-8"
+    );
+    assert!(resp.text()?.contains("Bootstrap"));
+    let js = format!("{}__duck-fs_v{ver}__/bootstrap.bundle.min.js", server.url());
+    let resp = reqwest::blocking::get(js)?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        resp.headers().get("content-type").unwrap(),
+        "application/javascript; charset=UTF-8"
+    );
+    assert!(resp.text()?.contains("Bootstrap"));
     Ok(())
 }
 
 #[rstest]
 fn asset_js(server: TestServer) -> Result<(), Error> {
     let url = format!(
-        "{}__dufs_v{}__/index.js",
+        "{}__duck-fs_v{}__/index.js",
         server.url(),
         env!("CARGO_PKG_VERSION")
     );
@@ -40,7 +66,7 @@ fn asset_js(server: TestServer) -> Result<(), Error> {
 #[rstest]
 fn asset_css(server: TestServer) -> Result<(), Error> {
     let url = format!(
-        "{}__dufs_v{}__/index.css",
+        "{}__duck-fs_v{}__/index.css",
         server.url(),
         env!("CARGO_PKG_VERSION")
     );
@@ -56,7 +82,7 @@ fn asset_css(server: TestServer) -> Result<(), Error> {
 #[rstest]
 fn asset_ico(server: TestServer) -> Result<(), Error> {
     let url = format!(
-        "{}__dufs_v{}__/favicon.ico",
+        "{}__duck-fs_v{}__/favicon.ico",
         server.url(),
         env!("CARGO_PKG_VERSION")
     );
@@ -69,7 +95,7 @@ fn asset_ico(server: TestServer) -> Result<(), Error> {
 #[rstest]
 fn head_asset_js(server: TestServer) -> Result<(), Error> {
     let url = format!(
-        "{}__dufs_v{}__/index.js",
+        "{}__duck-fs_v{}__/index.js",
         server.url(),
         env!("CARGO_PKG_VERSION")
     );
@@ -95,7 +121,7 @@ fn head_asset_js(server: TestServer) -> Result<(), Error> {
 #[rstest]
 fn head_asset_css(server: TestServer) -> Result<(), Error> {
     let url = format!(
-        "{}__dufs_v{}__/index.css",
+        "{}__duck-fs_v{}__/index.css",
         server.url(),
         env!("CARGO_PKG_VERSION")
     );
@@ -121,7 +147,7 @@ fn head_asset_css(server: TestServer) -> Result<(), Error> {
 #[rstest]
 fn head_asset_ico(server: TestServer) -> Result<(), Error> {
     let url = format!(
-        "{}__dufs_v{}__/favicon.ico",
+        "{}__duck-fs_v{}__/favicon.ico",
         server.url(),
         env!("CARGO_PKG_VERSION")
     );
@@ -144,7 +170,7 @@ fn head_asset_ico(server: TestServer) -> Result<(), Error> {
 #[rstest]
 fn head_asset_missing(server: TestServer) -> Result<(), Error> {
     let url = format!(
-        "{}__dufs_v{}__/not-found.js",
+        "{}__duck-fs_v{}__/not-found.js",
         server.url(),
         env!("CARGO_PKG_VERSION")
     );
@@ -173,7 +199,7 @@ fn head_asset_override(tmpdir: TempDir, port: Port) -> Result<(), Error> {
     wait_for_port(&port);
 
     let url = format!(
-        "http://localhost:{port}/__dufs_v{}__/index.js",
+        "http://localhost:{port}/__duck-fs_v{}__/index.js",
         env!("CARGO_PKG_VERSION")
     );
     let resp = fetch!(b"HEAD", &url).send()?;
@@ -189,12 +215,16 @@ fn head_asset_override(tmpdir: TempDir, port: Port) -> Result<(), Error> {
 fn assets_with_prefix(#[with(&["--path-prefix", "xyz"])] server: TestServer) -> Result<(), Error> {
     let ver = env!("CARGO_PKG_VERSION");
     let resp = reqwest::blocking::get(format!("{}xyz/", server.url()))?;
-    let index_js = format!("/xyz/__dufs_v{ver}__/index.js");
-    let index_css = format!("/xyz/__dufs_v{ver}__/index.css");
-    let favicon_ico = format!("/xyz/__dufs_v{ver}__/favicon.ico");
+    let index_js = format!("/xyz/__duck-fs_v{ver}__/index.js");
+    let index_css = format!("/xyz/__duck-fs_v{ver}__/index.css");
+    let bootstrap_css = format!("/xyz/__duck-fs_v{ver}__/bootstrap.min.css");
+    let bootstrap_js = format!("/xyz/__duck-fs_v{ver}__/bootstrap.bundle.min.js");
+    let favicon_ico = format!("/xyz/__duck-fs_v{ver}__/favicon.ico");
     let text = resp.text()?;
     assert!(text.contains(&format!(r#"href="{index_css}""#)));
+    assert!(text.contains(&format!(r#"href="{bootstrap_css}""#)));
     assert!(text.contains(&format!(r#"href="{favicon_ico}""#)));
+    assert!(text.contains(&format!(r#"src="{bootstrap_js}""#)));
     assert!(text.contains(&format!(r#"src="{index_js}""#)));
     Ok(())
 }
@@ -204,7 +234,7 @@ fn asset_js_with_prefix(
     #[with(&["--path-prefix", "xyz"])] server: TestServer,
 ) -> Result<(), Error> {
     let url = format!(
-        "{}xyz/__dufs_v{}__/index.js",
+        "{}xyz/__duck-fs_v{}__/index.js",
         server.url(),
         env!("CARGO_PKG_VERSION")
     );
@@ -233,7 +263,7 @@ fn assets_override(tmpdir: TempDir, port: Port) -> Result<(), Error> {
     let url = format!("http://localhost:{port}");
     let resp = reqwest::blocking::get(&url)?;
     assert!(resp.text()?.starts_with(&format!(
-        "/__dufs_v{}__/index.js;<template id=\"index-data\">",
+        "/__duck-fs_v{}__/index.js;<template id=\"index-data\">",
         env!("CARGO_PKG_VERSION")
     )));
     let resp = reqwest::blocking::get(&url)?;
@@ -302,7 +332,7 @@ fn assets_override_not_found_page_with_prefix(tmpdir: TempDir, port: Port) -> Re
     assert_eq!(resp.status(), 404);
     assert_eq!(
         resp.text()?,
-        format!(r#"<link href="/xyz/__dufs_v{ver}__/logo.svg"><a href="/xyz/">home</a>"#)
+        format!(r#"<link href="/xyz/__duck-fs_v{ver}__/logo.svg"><a href="/xyz/">home</a>"#)
     );
 
     child.kill()?;
@@ -342,7 +372,7 @@ fn asset_drive_relative_path_is_not_served(tmpdir: TempDir, port: Port) -> Resul
         }
     };
 
-    let url = format!("http://localhost:{port}/__dufs_v{ver}__/{drive}canary.txt");
+    let url = format!("http://localhost:{port}/__duck-fs_v{ver}__/{drive}canary.txt");
     let resp = reqwest::blocking::get(&url)?;
     // Not found, and never the canary that lives outside the assets directory.
     assert_eq!(resp.status(), 404);

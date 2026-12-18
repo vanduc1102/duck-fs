@@ -17,7 +17,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const REALM: &str = "DUFS";
+const REALM: &str = "DUCK-FS";
 /// How long a Digest nonce is accepted. Expired nonces are answered with
 /// `stale=true` so clients can retry transparently with a fresh nonce.
 const DIGEST_AUTH_TIMEOUT: u32 = 60 * 60; // 1 hour
@@ -313,6 +313,74 @@ impl AccessControl {
             // The target itself has no effective permission; fail closed.
             None => true,
         }
+    }
+
+    /// Establish the request's identity without checking a specific path.
+    ///
+    /// Returns `Ok(user)` when the request is authenticated (or anonymous
+    /// access is configured) and `Err(stale)` when authentication failed;
+    /// `stale` follows the same meaning as in [`Self::guard`]. This is used by
+    /// path-independent endpoints, such as the background task API, that
+    /// authorize their own source and destination paths afterwards.
+    pub async fn identify(
+        &self,
+        path: &str,
+        method: &Method,
+        request_target: &str,
+        authorization: Option<&HeaderValue>,
+        token: Option<&String>,
+    ) -> std::result::Result<Option<String>, bool> {
+        if self.empty {
+            return Ok(None);
+        }
+
+        if method == Method::GET {
+            if let Some(token) = token {
+                if let Ok((user, _)) = self.verify_token(token, path) {
+                    return Ok(Some(user));
+                }
+            }
+        }
+
+        if let Some(authorization) = authorization {
+            if let Some(user) = get_auth_user(authorization) {
+                if let Some((pass, _)) = self.users.get(&user) {
+                    match check_auth(authorization, method.as_str(), request_target, &user, pass) {
+                        AuthResult::Valid => return Ok(Some(user)),
+                        AuthResult::Stale => return Err(true),
+                        AuthResult::Invalid => {}
+                    }
+                }
+            }
+            return Err(false);
+        }
+
+        if method == Method::OPTIONS || self.anonymous.is_some() {
+            return Ok(None);
+        }
+        Err(false)
+    }
+
+    /// Resolve the guarded access paths for an already identified `user`.
+    ///
+    /// Unlike [`Self::guard`], no credentials are re-checked, so this can be
+    /// called for paths other than the request target with the same identity.
+    pub async fn user_guard(
+        &self,
+        user: Option<&str>,
+        path: &str,
+        method: &Method,
+        root: &Path,
+    ) -> Option<AccessPaths> {
+        if self.empty {
+            return Some(AccessPaths::new(AccessPerm::ReadWrite));
+        }
+        let access_paths = match user {
+            Some(user) => &self.users.get(user)?.1,
+            None => self.anonymous.as_ref()?,
+        };
+        self.guard_with_target(access_paths, path, method, root)
+            .await
     }
 
     /// Whether `user` may perform `method` on `path`, including the canonical
@@ -1625,9 +1693,9 @@ mod tests {
 
     #[test]
     fn test_to_headermap() {
-        let map = to_headermap(br#"username="user", realm="DUFS", nonce="abc""#).unwrap();
+        let map = to_headermap(br#"username="user", realm="DUCK-FS", nonce="abc""#).unwrap();
         assert_eq!(map.get(b"username".as_ref()), Some(&b"user".as_ref()));
-        assert_eq!(map.get(b"realm".as_ref()), Some(&b"DUFS".as_ref()));
+        assert_eq!(map.get(b"realm".as_ref()), Some(&b"DUCK-FS".as_ref()));
         assert_eq!(map.get(b"nonce".as_ref()), Some(&b"abc".as_ref()));
     }
 

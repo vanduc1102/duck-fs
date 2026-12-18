@@ -1,10 +1,10 @@
-# Dufs
+# Duck-fs
 
-[![CI](https://github.com/sigoden/dufs/actions/workflows/ci.yaml/badge.svg)](https://github.com/sigoden/dufs/actions/workflows/ci.yaml)
-[![Crates](https://img.shields.io/crates/v/dufs.svg)](https://crates.io/crates/dufs)
-[![Docker Pulls](https://img.shields.io/docker/pulls/sigoden/dufs)](https://hub.docker.com/r/sigoden/dufs)
+[![CI](https://github.com/vanduc1102/duck-fs/actions/workflows/ci.yaml/badge.svg)](https://github.com/vanduc1102/duck-fs/actions/workflows/ci.yaml)
+[![Crates](https://img.shields.io/crates/v/duck-fs.svg)](https://crates.io/crates/duck-fs)
+[![Docker Pulls](https://img.shields.io/docker/pulls/vanduc1102/duck-fs)](https://hub.docker.com/r/vanduc1102/duck-fs)
 
-Dufs is a distinctive utility file server that supports static serving, uploading, searching, accessing control, webdav...
+Duck-fs is a distinctive utility file server that supports static serving, uploading, searching, accessing control, webdav...
 
 ![demo](https://user-images.githubusercontent.com/4012553/220513063-ff0f186b-ac54-4682-9af4-47a9781dee0d.png)
 
@@ -25,31 +25,31 @@ Dufs is a distinctive utility file server that supports static serving, uploadin
 ### With cargo
 
 ```
-cargo install dufs
+cargo install duck-fs
 ```
 
 ### With docker
 
 ```
-docker run -v `pwd`:/data -p 5000:5000 --rm sigoden/dufs /data -A
+docker run -v `pwd`:/data -p 5000:5000 --rm vanduc1102/duck-fs /data -A
 ```
 
 ### With [Homebrew](https://brew.sh)
 
 ```
-brew install dufs
+brew install duck-fs
 ```
 
 ### Binaries on macOS, Linux, Windows
 
-Download from [Github Releases](https://github.com/sigoden/dufs/releases), unzip and add dufs to your $PATH.
+Download from [Github Releases](https://github.com/vanduc1102/duck-fs/releases), unzip and add duck-fs to your $PATH.
 
 ## CLI
 
 ```
-Dufs is a distinctive utility file server - https://github.com/sigoden/dufs
+Duck-fs is a distinctive utility file server - https://github.com/vanduc1102/duck-fs
 
-Usage: dufs [OPTIONS] [serve-path]
+Usage: duck-fs [OPTIONS] [serve-path]
 
 Arguments:
   [serve-path]  Specific path to serve [default: .]
@@ -88,66 +88,66 @@ Options:
 Serve current working directory in read-only mode
 
 ```
-dufs
+duck-fs
 ```
 
 Allow all operations like upload/delete/search/create/edit...
 
 ```
-dufs -A
+duck-fs -A
 ```
 
 Only allow upload operation
 
 ```
-dufs --allow-upload
+duck-fs --allow-upload
 ```
 
 Serve a specific directory
 
 ```
-dufs Downloads
+duck-fs Downloads
 ```
 
 Serve a single file
 
 ```
-dufs linux-distro.iso
+duck-fs linux-distro.iso
 ```
 
 Serve a single-page application like react/vue
 
 ```
-dufs --render-spa
+duck-fs --render-spa
 ```
 
 Serve a static website with index.html
 
 ```
-dufs --render-index
+duck-fs --render-index
 ```
 
 Require username/password
 
 ```
-dufs -a admin:123@/:rw
+duck-fs -a admin:123@/:rw
 ```
 
 Listen on specific host:ip 
 
 ```
-dufs -b 127.0.0.1 -p 80
+duck-fs -b 127.0.0.1 -p 80
 ```
 
 Listen on unix socket
 ```
-dufs -b /tmp/dufs.socket
+duck-fs -b /tmp/duck-fs.socket
 ```
 
 Use https
 
 ```
-dufs --tls-cert my.crt --tls-key my.key
+duck-fs --tls-cert my.crt --tls-key my.key
 ```
 
 ## API
@@ -220,7 +220,7 @@ dd skip=$upload_offset if=file status=none ibs=1 | \
 Health checks
 
 ```sh
-curl http://127.0.0.1:5000/__dufs__/health
+curl http://127.0.0.1:5000/__duck-fs__/health
 ```
 
 <details>
@@ -228,11 +228,11 @@ curl http://127.0.0.1:5000/__dufs__/health
 
 ### Access Control
 
-Dufs supports account based access control. You can control who can do what on which path with `--auth`/`-a`.
+Duck-fs supports account based access control. You can control who can do what on which path with `--auth`/`-a`.
 
 ```
-dufs -a admin:admin@/:rw -a guest:guest@/
-dufs -a user:pass@/:rw,/dir1 -a @/
+duck-fs -a admin:admin@/:rw -a guest:guest@/
+duck-fs -a user:pass@/:rw,/dir1 -a @/
 ```
 
 1. Use `@` to separate the account and paths. No account means anonymous user.
@@ -245,15 +245,15 @@ dufs -a user:pass@/:rw,/dir1 -a @/
 - `-a user:pass@/:rw,/dir1`: `user` has read-write permissions for `/*`, has read-only permissions for `/dir1/*`.
 - `-a @/`: All paths is publicly accessible, everyone can view/download it.
 
-Recursive operations respect nested rules: deleting or moving a directory is refused when its subtree contains a path with stricter permissions. An account with `:rw` on `/` can therefore not remove or relocate a child that is restricted to `:ro` through `DELETE /` or a directory `MOVE`. Such a refusal returns `403 Forbidden` with `X-Dufs-Error-Code: readonly-descendant`; a plain permission denial returns `X-Dufs-Error-Code: forbidden`.
+Recursive operations respect nested rules: deleting or moving a directory is refused when its subtree contains a path with stricter permissions. An account with `:rw` on `/` can therefore not remove or relocate a child that is restricted to `:ro` through `DELETE /` or a directory `MOVE`. Such a refusal returns `403 Forbidden` with `X-Duck-Fs-Error-Code: readonly-descendant`; a plain permission denial returns `X-Duck-Fs-Error-Code: forbidden`.
 
-**Auth permissions are restricted by dufs global permissions.** If dufs does not enable upload permissions via `--allow-upload`, then the account will not have upload permissions even if it is granted `read-write`(`:rw`) permissions.
+**Auth permissions are restricted by duck-fs global permissions.** If duck-fs does not enable upload permissions via `--allow-upload`, then the account will not have upload permissions even if it is granted `read-write`(`:rw`) permissions.
 
 Permissions are evaluated against both the request path and the canonical path it resolves to through symbolic links; a link cannot grant more access than its target. See [SECURITY.md](SECURITY.md) for the detailed rules.
 
 #### Hashed Password
 
-DUFS supports the use of sha-512 hashed password.
+Duck-fs supports the use of sha-512 hashed password.
 
 Create hashed password:
 
@@ -265,36 +265,36 @@ $6$tWMB51u6Kb2ui3wd$5gVHP92V9kZcMwQeKTjyTRgySsYJu471Jb1I6iHQ8iZ6s07GgCIO69KcPBRu
 Use hashed password:
 
 ```sh
-dufs -a 'admin:$6$tWMB51u6Kb2ui3wd$5gVHP92V9kZcMwQeKTjyTRgySsYJu471Jb1I6iHQ8iZ6s07GgCIO69KcPBRuwPE5tDq05xMAzye0NxVKuJdYs/@/:rw'
+duck-fs -a 'admin:$6$tWMB51u6Kb2ui3wd$5gVHP92V9kZcMwQeKTjyTRgySsYJu471Jb1I6iHQ8iZ6s07GgCIO69KcPBRuwPE5tDq05xMAzye0NxVKuJdYs/@/:rw'
 ```
 > The hashed password contains `$6`, which can expand to a variable in some shells, so you have to use **single quotes** to wrap it.
 
 Two important things for hashed passwords:
 
-1. Dufs only supports sha-512 hashed passwords, so ensure that the password string always starts with `$6$`.
+1. Duck-fs only supports sha-512 hashed passwords, so ensure that the password string always starts with `$6$`.
 2. Digest authentication does not function properly with hashed passwords.
 
 
 ### Hide Paths
 
-Dufs supports hiding paths from directory listings via option `--hidden <glob>,...`.
+Duck-fs supports hiding paths from directory listings via option `--hidden <glob>,...`.
 
 ```
-dufs --hidden .git,.DS_Store,tmp
+duck-fs --hidden .git,.DS_Store,tmp
 ```
 
 > The glob used in --hidden only matches file and directory names, not paths. So `--hidden dir1/file` is invalid.
 
 ```sh
-dufs --hidden '.*'                          # hidden dotfiles
-dufs --hidden '*/'                          # hidden all folders
-dufs --hidden '*.log,*.lock'                # hidden by exts
-dufs --hidden '*.log' --hidden '*.lock'
+duck-fs --hidden '.*'                          # hidden dotfiles
+duck-fs --hidden '*/'                          # hidden all folders
+duck-fs --hidden '*.log,*.lock'                # hidden by exts
+duck-fs --hidden '*.log' --hidden '*.lock'
 ```
 
 ### Log Format
 
-Dufs supports customize http log format with option `--log-format`.
+Duck-fs supports customize http log format with option `--log-format`.
 
 The log format can use following variables.
 
@@ -314,19 +314,19 @@ The default log format is `'$time_iso8601 $log_level - $remote_addr "$request" $
 
 A json log format is also supported.
 ```
-dufs --log-format '{"time":"$time_local","addr":"$remote_addr","uri":"$request_uri", "method":"$request_method","status":$status}'
+duck-fs --log-format '{"time":"$time_local","addr":"$remote_addr","uri":"$request_uri", "method":"$request_method","status":$status}'
 
 {"time":"2022-08-06T06:59:31+08:00","addr":"127.0.0.1","uri":"/", "method":"GET","status":200}
 ```
 
 Disable http log
 ```
-dufs --log-format=''
+duck-fs --log-format=''
 ```
 
 Log user-agent
 ```
-dufs --log-format '$remote_addr "$request" $status $http_user_agent'
+duck-fs --log-format '$remote_addr "$request" $status $http_user_agent'
 ```
 ```
 2022-08-06T06:53:55+08:00 INFO - 127.0.0.1 "GET /" 200 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36
@@ -334,7 +334,7 @@ dufs --log-format '$remote_addr "$request" $status $http_user_agent'
 
 Log remote-user
 ```
-dufs --log-format '$remote_addr $remote_user "$request" $status' -a /@admin:admin -a /folder1@user1:pass1
+duck-fs --log-format '$remote_addr $remote_user "$request" $status' -a /@admin:admin -a /folder1@user1:pass1
 ```
 ```
 2022-08-06T07:04:37+08:00 INFO - 127.0.0.1 admin "GET /" 200
@@ -342,33 +342,33 @@ dufs --log-format '$remote_addr $remote_user "$request" $status' -a /@admin:admi
 
 ## Environment variables
 
-All options can be set using environment variables prefixed with `DUFS_`.
+All options can be set using environment variables prefixed with `DUCK_FS_`.
 
 ```
-[serve-path]                DUFS_SERVE_PATH="."
-    --config <file>         DUFS_CONFIG=config.yaml
--b, --bind <addrs>          DUFS_BIND=0.0.0.0
--p, --port <port>           DUFS_PORT=5000
-    --path-prefix <path>    DUFS_PATH_PREFIX=/dufs
-    --hidden <value>        DUFS_HIDDEN=tmp,*.log,*.lock
--a, --auth <rules>          DUFS_AUTH="admin:admin@/:rw|@/" 
--A, --allow-all             DUFS_ALLOW_ALL=true
-    --allow-upload          DUFS_ALLOW_UPLOAD=true
-    --allow-delete          DUFS_ALLOW_DELETE=true
-    --allow-search          DUFS_ALLOW_SEARCH=true
-    --allow-symlink         DUFS_ALLOW_SYMLINK=true
-    --allow-archive         DUFS_ALLOW_ARCHIVE=true
-    --allow-hash            DUFS_ALLOW_HASH=true
-    --enable-cors           DUFS_ENABLE_CORS=true
-    --render-index          DUFS_RENDER_INDEX=true
-    --render-try-index      DUFS_RENDER_TRY_INDEX=true
-    --render-spa            DUFS_RENDER_SPA=true
-    --assets <path>         DUFS_ASSETS=./assets
-    --log-format <format>   DUFS_LOG_FORMAT=""
-    --log-file <file>       DUFS_LOG_FILE=./dufs.log
-    --compress <compress>   DUFS_COMPRESS=low
-    --tls-cert <path>       DUFS_TLS_CERT=cert.pem
-    --tls-key <path>        DUFS_TLS_KEY=key.pem
+[serve-path]                DUCK_FS_SERVE_PATH="."
+    --config <file>         DUCK_FS_CONFIG=config.yaml
+-b, --bind <addrs>          DUCK_FS_BIND=0.0.0.0
+-p, --port <port>           DUCK_FS_PORT=5000
+    --path-prefix <path>    DUCK_FS_PATH_PREFIX=/duck-fs
+    --hidden <value>        DUCK_FS_HIDDEN=tmp,*.log,*.lock
+-a, --auth <rules>          DUCK_FS_AUTH="admin:admin@/:rw|@/"
+-A, --allow-all             DUCK_FS_ALLOW_ALL=true
+    --allow-upload          DUCK_FS_ALLOW_UPLOAD=true
+    --allow-delete          DUCK_FS_ALLOW_DELETE=true
+    --allow-search          DUCK_FS_ALLOW_SEARCH=true
+    --allow-symlink         DUCK_FS_ALLOW_SYMLINK=true
+    --allow-archive         DUCK_FS_ALLOW_ARCHIVE=true
+    --allow-hash            DUCK_FS_ALLOW_HASH=true
+    --enable-cors           DUCK_FS_ENABLE_CORS=true
+    --render-index          DUCK_FS_RENDER_INDEX=true
+    --render-try-index      DUCK_FS_RENDER_TRY_INDEX=true
+    --render-spa            DUCK_FS_RENDER_SPA=true
+    --assets <path>         DUCK_FS_ASSETS=./assets
+    --log-format <format>   DUCK_FS_LOG_FORMAT=""
+    --log-file <file>       DUCK_FS_LOG_FILE=./duck-fs.log
+    --compress <compress>   DUCK_FS_COMPRESS=low
+    --tls-cert <path>       DUCK_FS_TLS_CERT=cert.pem
+    --tls-key <path>        DUCK_FS_TLS_KEY=key.pem
 ```
 
 ## Configuration File
@@ -381,7 +381,7 @@ The following are the configuration items:
 serve-path: '.'
 bind: 0.0.0.0
 port: 5000
-path-prefix: /dufs
+path-prefix: /duck-fs
 hidden:
   - tmp
   - '*.log'
@@ -403,7 +403,7 @@ render-try-index: true
 render-spa: true
 assets: ./assets/
 log-format: '$remote_addr "$request" $status $http_user_agent'
-log-file: ./dufs.log
+log-file: ./duck-fs.log
 compress: low
 tls-cert: tests/data/cert.pem
 tls-key: tests/data/key_pkcs1.pem
@@ -411,13 +411,13 @@ tls-key: tests/data/key_pkcs1.pem
 
 ### Customize UI
 
-Dufs allows users to customize the UI with your own assets.
+Duck-fs allows users to customize the UI with your own assets.
 
 ```
-dufs --assets my-assets-dir/
+duck-fs --assets my-assets-dir/
 ```
 
-> If you only need to make slight adjustments to the current UI, you copy dufs's [assets](https://github.com/sigoden/dufs/tree/main/assets) directory and modify it accordingly. The current UI doesn't use any frameworks, just plain HTML/JS/CSS. As long as you have some basic knowledge of web development, it shouldn't be difficult to modify.
+> If you only need to make slight adjustments to the current UI, you copy duck-fs's [assets](https://github.com/vanduc1102/duck-fs/tree/main/assets) directory and modify it accordingly. The current UI doesn't use any frameworks, just plain HTML/JS/CSS. As long as you have some basic knowledge of web development, it shouldn't be difficult to modify.
 
 Your assets folder must contains a `index.html` file.
 
@@ -440,8 +440,8 @@ Here are some Third-party customize UI project:
 
 ## License
 
-Copyright (c) 2022-2024 dufs-developers.
+Copyright (c) 2022-2024 duck-fs-developers.
 
-dufs is made available under the terms of either the MIT License or the Apache License 2.0, at your option.
+duck-fs is made available under the terms of either the MIT License or the Apache License 2.0, at your option.
 
 See the LICENSE-APACHE and LICENSE-MIT files for license details.

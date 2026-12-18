@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 #[allow(dead_code)]
 pub type Error = Box<dyn std::error::Error>;
 
-// `free_local_port` has to release the port before dufs can bind it, so two
+// `free_local_port` has to release the port before duck-fs can bind it, so two
 // tests can pick the same port in that window (see #726). Ports are therefore
 // registered here from the moment they are picked until the server using them
 // has exited, and picking a port skips the ones already registered. The list
@@ -160,7 +160,7 @@ pub fn port() -> Port {
     Port::reserve()
 }
 
-/// Run dufs as a server; Start with a temporary directory, a free port and some
+/// Run duck-fs as a server; Start with a temporary directory, a free port and some
 /// optional arguments then wait for a while for the server setup to complete.
 #[fixture]
 #[allow(dead_code)]

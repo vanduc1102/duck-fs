@@ -1,9 +1,10 @@
 #![allow(clippy::too_many_arguments)]
 
 use crate::auth::{www_authenticate, AccessControl, AccessPaths, AccessPerm, EntryAccess};
-use crate::error::DufsErrorCode;
+use crate::error::DuckFsErrorCode;
 use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream};
 use crate::noscript::{detect_noscript, generate_noscript_html};
+use crate::tasks::{TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH};
 use crate::utils::{
     decode_uri, encode_uri, get_file_name, glob, join_within, parse_range, try_get_file_name,
 };
@@ -30,7 +31,7 @@ use hyper::{
     },
     Method, StatusCode, Uri,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -56,12 +57,14 @@ pub type Response = hyper::Response<BoxBody<Bytes, anyhow::Error>>;
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 const INDEX_CSS: &str = include_str!("../assets/index.css");
 const INDEX_JS: &str = include_str!("../assets/index.js");
+const BOOTSTRAP_CSS: &str = include_str!("../assets/bootstrap.min.css");
+const BOOTSTRAP_JS: &str = include_str!("../assets/bootstrap.bundle.min.js");
 const FAVICON_ICO: &[u8] = include_bytes!("../assets/favicon.ico");
 const INDEX_NAME: &str = "index.html";
 const BUF_SIZE: usize = 65536;
 const EDITABLE_TEXT_MAX_SIZE: u64 = 4194304; // 4M
 const RESUMABLE_UPLOAD_MIN_SIZE: u64 = 20971520; // 20M
-const HEALTH_CHECK_PATH: &str = "__dufs__/health";
+const HEALTH_CHECK_PATH: &str = "__duck-fs__/health";
 pub const MAX_SUBPATHS_COUNT: u64 = 1000;
 
 pub struct Server {
@@ -70,11 +73,19 @@ pub struct Server {
     html: Cow<'static, str>,
     single_file_req_paths: Vec<String>,
     running: Arc<AtomicBool>,
+    tasks: Arc<TaskManager>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TaskRequest {
+    action: TaskAction,
+    source: String,
+    destination: String,
 }
 
 impl Server {
     pub fn init(args: Args, running: Arc<AtomicBool>) -> Result<Self> {
-        let assets_prefix = format!("__dufs_v{}__/", env!("CARGO_PKG_VERSION"));
+        let assets_prefix = format!("__duck-fs_v{}__/", env!("CARGO_PKG_VERSION"));
         let single_file_req_paths = if args.path_is_file {
             vec![
                 args.uri_prefix.to_string(),
@@ -101,6 +112,7 @@ impl Server {
             single_file_req_paths,
             assets_prefix,
             html,
+            tasks: Arc::new(TaskManager::new(true)),
         })
     }
 
@@ -153,7 +165,7 @@ impl Server {
         let relative_path = match self.resolve_path(req_path) {
             Some(v) => v,
             None => {
-                DufsErrorCode::InvalidPath.respond(&mut res);
+                DuckFsErrorCode::InvalidPath.respond(&mut res);
                 return Ok(res);
             }
         };
@@ -163,6 +175,30 @@ impl Server {
                 .handle_internal(&relative_path, method == Method::HEAD, headers, &mut res)
                 .await?
         {
+            return Ok(res);
+        }
+
+        if relative_path == TASKS_PATH
+            || relative_path
+                .strip_prefix(TASKS_PATH)
+                .is_some_and(|rest| rest.starts_with('/'))
+        {
+            let authorization = req.headers().get(AUTHORIZATION).cloned();
+            let request_target = req.uri().to_string();
+            let token = req.uri().query().and_then(|query| {
+                form_urlencoded::parse(query.as_bytes())
+                    .find(|(key, _)| key == "token")
+                    .map(|(_, value)| value.into_owned())
+            });
+            self.handle_tasks(
+                req,
+                &relative_path,
+                authorization.as_ref(),
+                &request_target,
+                token.as_ref(),
+                &mut res,
+            )
+            .await?;
             return Ok(res);
         }
 
@@ -208,7 +244,7 @@ impl Server {
                 return Ok(res);
             }
             (Some(_), None) => {
-                DufsErrorCode::Forbidden.respond(&mut res);
+                DuckFsErrorCode::Forbidden.respond(&mut res);
                 return Ok(res);
             }
             (x, Some(y)) => (x, y),
@@ -268,7 +304,7 @@ impl Server {
         let path = match self.join_path(&relative_path) {
             Some(v) => v,
             None => {
-                DufsErrorCode::Forbidden.respond(&mut res);
+                DuckFsErrorCode::Forbidden.respond(&mut res);
                 return Ok(res);
             }
         };
@@ -348,7 +384,7 @@ impl Server {
                         .await?;
                     } else if has_query_flag(&query_params, "zip") {
                         if !allow_archive {
-                            DufsErrorCode::ArchiveDisabled.respond(&mut res);
+                            DuckFsErrorCode::ArchiveDisabled.respond(&mut res);
                             return Ok(res);
                         }
                         self.handle_zip_dir(path, head_only, user.clone(), access_paths, &mut res)
@@ -409,7 +445,7 @@ impl Server {
                         if self.args.allow_hash {
                             self.handle_hash_file(path, head_only, &mut res).await?;
                         } else {
-                            DufsErrorCode::HashDisabled.respond(&mut res);
+                            DuckFsErrorCode::HashDisabled.respond(&mut res);
                         }
                     } else {
                         self.handle_send_file(path, headers, head_only, &mut res)
@@ -439,11 +475,11 @@ impl Server {
             }
             Method::PUT => {
                 if is_dir {
-                    DufsErrorCode::IsADirectory.respond(&mut res);
+                    DuckFsErrorCode::IsADirectory.respond(&mut res);
                 } else if !allow_upload {
-                    DufsErrorCode::UploadDisabled.respond(&mut res);
+                    DuckFsErrorCode::UploadDisabled.respond(&mut res);
                 } else if !allow_delete && size > 0 {
-                    DufsErrorCode::DeleteDisabled.respond(&mut res);
+                    DuckFsErrorCode::DeleteDisabled.respond(&mut res);
                 } else if check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
                     self.handle_upload(path, None, size, req, &mut res).await?;
                 }
@@ -452,12 +488,12 @@ impl Server {
                 if is_miss {
                     status_not_found(&mut res);
                 } else if !allow_upload {
-                    DufsErrorCode::UploadDisabled.respond(&mut res);
+                    DuckFsErrorCode::UploadDisabled.respond(&mut res);
                 } else {
                     let offset = match parse_upload_offset(headers, size) {
                         Ok(v) => v,
                         Err(err) => {
-                            DufsErrorCode::InvalidUploadOffset
+                            DuckFsErrorCode::InvalidUploadOffset
                                 .respond_with(&mut res, &err.to_string());
                             return Ok(res);
                         }
@@ -465,7 +501,7 @@ impl Server {
                     match offset {
                         Some(offset) => {
                             if offset < size && !allow_delete {
-                                DufsErrorCode::DeleteDisabled.respond(&mut res);
+                                DuckFsErrorCode::DeleteDisabled.respond(&mut res);
                                 return Ok(res);
                             }
                             if !check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
@@ -475,17 +511,17 @@ impl Server {
                                 .await?;
                         }
                         None => {
-                            DufsErrorCode::MissingUploadOffset.respond(&mut res);
+                            DuckFsErrorCode::MissingUploadOffset.respond(&mut res);
                         }
                     }
                 }
             }
             Method::DELETE => {
                 if !allow_delete {
-                    DufsErrorCode::DeleteDisabled.respond(&mut res);
+                    DuckFsErrorCode::DeleteDisabled.respond(&mut res);
                 } else if !is_miss {
                     if is_dir && Self::has_restricted_descendant(&access_paths) {
-                        DufsErrorCode::ReadonlyDescendant.respond(&mut res);
+                        DuckFsErrorCode::ReadonlyDescendant.respond(&mut res);
                     } else if check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
                         self.handle_delete(path, is_dir, &mut res).await?
                     }
@@ -498,7 +534,7 @@ impl Server {
                     if is_dir {
                         let access_paths =
                             if access_paths.perm().indexonly() && authorization.is_none() {
-                                // see https://github.com/sigoden/dufs/issues/229
+                                // see https://github.com/vanduc1102/duck-fs/issues/229
                                 AccessPaths::new(AccessPerm::ReadOnly)
                             } else {
                                 access_paths
@@ -534,16 +570,16 @@ impl Server {
                 }
                 "MKCOL" => {
                     if !allow_upload {
-                        DufsErrorCode::UploadDisabled.respond(&mut res);
+                        DuckFsErrorCode::UploadDisabled.respond(&mut res);
                     } else if !is_miss {
-                        DufsErrorCode::AlreadyExists.respond(&mut res);
+                        DuckFsErrorCode::AlreadyExists.respond(&mut res);
                     } else if check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
                         self.handle_mkcol(path, &mut res).await?;
                     }
                 }
                 "COPY" => {
                     if !allow_upload {
-                        DufsErrorCode::UploadDisabled.respond(&mut res);
+                        DuckFsErrorCode::UploadDisabled.respond(&mut res);
                     } else if is_miss {
                         status_not_found(&mut res);
                     } else if check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
@@ -552,13 +588,13 @@ impl Server {
                 }
                 "MOVE" => {
                     if !allow_upload {
-                        DufsErrorCode::UploadDisabled.respond(&mut res);
+                        DuckFsErrorCode::UploadDisabled.respond(&mut res);
                     } else if !allow_delete {
-                        DufsErrorCode::DeleteDisabled.respond(&mut res);
+                        DuckFsErrorCode::DeleteDisabled.respond(&mut res);
                     } else if is_miss {
                         status_not_found(&mut res);
                     } else if is_dir && Self::has_restricted_descendant(&access_paths) {
-                        DufsErrorCode::ReadonlyDescendant.respond(&mut res);
+                        DuckFsErrorCode::ReadonlyDescendant.respond(&mut res);
                     } else if check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
                         self.handle_move(path, &req, &mut res).await?
                     }
@@ -579,11 +615,295 @@ impl Server {
                     }
                 }
                 _ => {
-                    DufsErrorCode::MethodNotAllowed.respond(&mut res);
+                    DuckFsErrorCode::MethodNotAllowed.respond(&mut res);
                 }
             },
         }
         Ok(res)
+    }
+
+    async fn handle_tasks(
+        &self,
+        req: Request,
+        relative_path: &str,
+        authorization: Option<&HeaderValue>,
+        request_target: &str,
+        token: Option<&String>,
+        res: &mut Response,
+    ) -> Result<()> {
+        let method = req.method().clone();
+        let user = match self
+            .args
+            .auth
+            .identify(
+                relative_path,
+                &method,
+                request_target,
+                authorization,
+                token,
+            )
+            .await
+        {
+            Ok(user) => user,
+            Err(stale) => {
+                self.auth_reject(res, stale)?;
+                return Ok(());
+            }
+        };
+        let suffix = relative_path.strip_prefix(TASKS_PATH).unwrap_or("");
+        let mut parts = suffix.split('/').filter(|part| !part.is_empty());
+        let first = parts.next();
+        let second = parts.next();
+        if parts.next().is_some() {
+            DuckFsErrorCode::InvalidPath.respond(res);
+            return Ok(());
+        }
+        let head_only = method == Method::HEAD;
+        match (first, second) {
+            (None, None) => match method {
+                Method::GET | Method::HEAD => {
+                    let tasks: Vec<TaskSnapshot> = self
+                        .tasks
+                        .list()
+                        .into_iter()
+                        .filter(|task| task.is_owned_by(user.as_deref()))
+                        .map(|task| task.snapshot())
+                        .collect();
+                    respond_json(res, StatusCode::OK, &tasks, head_only)?;
+                }
+                Method::POST => {
+                    let body = req.into_body().collect().await?.to_bytes();
+                    if body.len() > 64 * 1024 {
+                        DuckFsErrorCode::InvalidTask.respond(res);
+                        return Ok(());
+                    }
+                    let input: TaskRequest = match serde_json::from_slice(&body) {
+                        Ok(input) => input,
+                        Err(_) => {
+                            DuckFsErrorCode::InvalidTask.respond(res);
+                            return Ok(());
+                        }
+                    };
+                    self.create_task(input, user, res).await?;
+                }
+                _ => DuckFsErrorCode::MethodNotAllowed.respond(res),
+            },
+            (Some(id_part), None) => {
+                let id = match parse_task_id(id_part) {
+                    Some(id) => id,
+                    None => {
+                        DuckFsErrorCode::InvalidTask.respond(res);
+                        return Ok(());
+                    }
+                };
+                match method {
+                    Method::GET | Method::HEAD => {
+                        match self
+                            .tasks
+                            .get(id)
+                            .filter(|task| task.is_owned_by(user.as_deref()))
+                        {
+                            Some(task) => {
+                                respond_json(res, StatusCode::OK, &task.snapshot(), head_only)?;
+                            }
+                            None => DuckFsErrorCode::TaskNotFound.respond(res),
+                        }
+                    }
+                    Method::DELETE => {
+                        self.cancel_task(id, user.as_deref(), res)?;
+                    }
+                    _ => DuckFsErrorCode::MethodNotAllowed.respond(res),
+                }
+            }
+            (Some(id_part), Some("cancel")) => {
+                if method != Method::POST && method != Method::DELETE {
+                    DuckFsErrorCode::MethodNotAllowed.respond(res);
+                    return Ok(());
+                }
+                let id = match parse_task_id(id_part) {
+                    Some(id) => id,
+                    None => {
+                        DuckFsErrorCode::InvalidTask.respond(res);
+                        return Ok(());
+                    }
+                };
+                self.cancel_task(id, user.as_deref(), res)?;
+            }
+            _ => DuckFsErrorCode::InvalidPath.respond(res),
+        }
+        Ok(())
+    }
+
+    async fn create_task(
+        &self,
+        input: TaskRequest,
+        user: Option<String>,
+        res: &mut Response,
+    ) -> Result<()> {
+        if !self.args.allow_upload {
+            DuckFsErrorCode::UploadDisabled.respond(res);
+            return Ok(());
+        }
+        if input.action == TaskAction::Move && !self.args.allow_delete {
+            DuckFsErrorCode::DeleteDisabled.respond(res);
+            return Ok(());
+        }
+        let source_rel = match self.resolve_task_path(&input.source) {
+            Some(path) => path,
+            None => {
+                DuckFsErrorCode::InvalidPath.respond(res);
+                return Ok(());
+            }
+        };
+        let dest_rel = match self.resolve_task_path(&input.destination) {
+            Some(path) => path,
+            None => {
+                DuckFsErrorCode::InvalidDestination.respond(res);
+                return Ok(());
+            }
+        };
+        let (Some(source_abs), Some(dest_abs)) =
+            (self.join_path(&source_rel), self.join_path(&dest_rel))
+        else {
+            DuckFsErrorCode::InvalidDestination.respond(res);
+            return Ok(());
+        };
+        if source_abs.starts_with(&dest_abs) || dest_abs.starts_with(&source_abs) {
+            DuckFsErrorCode::InvalidTask.respond_with(
+                res,
+                "Invalid Task Request: source and destination must not overlap",
+            );
+            return Ok(());
+        }
+        let meta = match fs::symlink_metadata(&source_abs).await {
+            Ok(meta) => meta,
+            Err(_) => {
+                status_not_found(res);
+                return Ok(());
+            }
+        };
+        if self.guard_root_contained(&source_abs).await {
+            DuckFsErrorCode::InvalidPath.respond(res);
+            return Ok(());
+        }
+        if self.guard_root_contained(&dest_abs).await {
+            DuckFsErrorCode::InvalidDestination.respond(res);
+            return Ok(());
+        }
+        let source_method = if input.action == TaskAction::Move {
+            Method::DELETE
+        } else {
+            Method::PUT
+        };
+        let Some(source_access) = self
+            .args
+            .auth
+            .user_guard(
+                user.as_deref(),
+                &source_rel,
+                &source_method,
+                &self.args.serve_path,
+            )
+            .await
+        else {
+            DuckFsErrorCode::Forbidden.respond(res);
+            return Ok(());
+        };
+        if input.action == TaskAction::Move
+            && meta.is_dir()
+            && source_access.has_stricter_descendant(AccessPerm::ReadWrite)
+        {
+            DuckFsErrorCode::ReadonlyDescendant.respond(res);
+            return Ok(());
+        }
+        let Some(dest_access) = self
+            .args
+            .auth
+            .user_guard(
+                user.as_deref(),
+                &dest_rel,
+                &Method::PUT,
+                &self.args.serve_path,
+            )
+            .await
+        else {
+            DuckFsErrorCode::Forbidden.respond(res);
+            return Ok(());
+        };
+        if let Ok(dest_meta) = fs::symlink_metadata(&dest_abs).await {
+            if input.action == TaskAction::Copy && !self.args.allow_delete {
+                DuckFsErrorCode::DeleteDisabled.respond(res);
+                return Ok(());
+            }
+            if dest_meta.is_dir() && dest_access.has_stricter_descendant(AccessPerm::ReadWrite) {
+                DuckFsErrorCode::ReadonlyDescendant.respond(res);
+                return Ok(());
+            }
+        }
+        if input.action == TaskAction::Move
+            && self.args.auth.has_rules()
+            && source_abs.parent() != dest_abs.parent()
+            && contains_symlink(&source_abs).await
+        {
+            DuckFsErrorCode::Forbidden.respond_with(
+                res,
+                "Forbidden: cannot move symlinks when access rules are enabled",
+            );
+            return Ok(());
+        }
+        let spec = TaskSpec {
+            action: input.action,
+            source: format!("/{source_rel}"),
+            destination: format!("/{dest_rel}"),
+            source_abs,
+            destination_abs: dest_abs,
+            owner: user,
+        };
+        let Some(task) = self.tasks.create(spec) else {
+            DuckFsErrorCode::TooManyTasks.respond(res);
+            return Ok(());
+        };
+        respond_json(res, StatusCode::CREATED, &task.snapshot(), false)
+    }
+
+    fn cancel_task(&self, id: u64, user: Option<&str>, res: &mut Response) -> Result<()> {
+        let Some(task) = self
+            .tasks
+            .get(id)
+            .filter(|task| task.is_owned_by(user))
+        else {
+            DuckFsErrorCode::TaskNotFound.respond(res);
+            return Ok(());
+        };
+        task.cancel();
+        respond_json(res, StatusCode::ACCEPTED, &task.snapshot(), false)
+    }
+
+    fn resolve_task_path(&self, raw: &str) -> Option<String> {
+        let path = raw.trim_matches('/');
+        if path.is_empty() {
+            return None;
+        }
+        let mut parts = vec![];
+        for comp in Path::new(path).components() {
+            if let Component::Normal(v) = comp {
+                let v = v.to_string_lossy();
+                if cfg!(windows) {
+                    let chars: Vec<char> = v.chars().collect();
+                    if chars.len() == 2 && chars[1] == ':' && chars[0].is_ascii_alphabetic() {
+                        return None;
+                    }
+                }
+                parts.push(v.into_owned());
+            } else {
+                return None;
+            }
+        }
+        if parts.is_empty() {
+            None
+        } else {
+            Some(parts.join("/"))
+        }
     }
 
     async fn handle_upload(
@@ -669,7 +989,7 @@ impl Server {
             {
                 Ok(paths) => paths,
                 Err(_) => {
-                    DufsErrorCode::InternalError.respond(res);
+                    DuckFsErrorCode::InternalError.respond(res);
                     return Ok(());
                 }
             }
@@ -1025,6 +1345,28 @@ impl Server {
                             *res.body_mut() = body_full(INDEX_CSS);
                         }
                     }
+                    "bootstrap.min.css" => {
+                        res.headers_mut().insert(
+                            "content-type",
+                            HeaderValue::from_static("text/css; charset=UTF-8"),
+                        );
+                        res.headers_mut()
+                            .typed_insert(ContentLength(BOOTSTRAP_CSS.len() as u64));
+                        if !head_only {
+                            *res.body_mut() = body_full(BOOTSTRAP_CSS);
+                        }
+                    }
+                    "bootstrap.bundle.min.js" => {
+                        res.headers_mut().insert(
+                            "content-type",
+                            HeaderValue::from_static("application/javascript; charset=UTF-8"),
+                        );
+                        res.headers_mut()
+                            .typed_insert(ContentLength(BOOTSTRAP_JS.len() as u64));
+                        if !head_only {
+                            *res.body_mut() = body_full(BOOTSTRAP_JS);
+                        }
+                    }
                     "favicon.ico" => {
                         res.headers_mut()
                             .insert("content-type", HeaderValue::from_static("image/x-icon"));
@@ -1342,7 +1684,7 @@ impl Server {
                 Some(0) => 0,
                 Some(1) => 1,
                 _ => {
-                    DufsErrorCode::InvalidDepth.respond(res);
+                    DuckFsErrorCode::InvalidDepth.respond(res);
                     return Ok(());
                 }
             },
@@ -1359,7 +1701,7 @@ impl Server {
             {
                 Ok(child) => paths.extend(child),
                 Err(_) => {
-                    DufsErrorCode::InternalError.respond(res);
+                    DuckFsErrorCode::InternalError.respond(res);
                     return Ok(());
                 }
             }
@@ -1400,12 +1742,12 @@ impl Server {
 
         let meta = fs::symlink_metadata(path).await?;
         if meta.is_dir() {
-            DufsErrorCode::IsADirectory.respond(res);
+            DuckFsErrorCode::IsADirectory.respond(res);
             return Ok(());
         }
 
         if self.guard_root_contained(&dest).await {
-            DufsErrorCode::InvalidDestination.respond(res);
+            DuckFsErrorCode::InvalidDestination.respond(res);
             return Ok(());
         }
 
@@ -1416,11 +1758,11 @@ impl Server {
             .unwrap_or(true);
         if fs::symlink_metadata(&dest).await.is_ok() {
             if !overwrite {
-                DufsErrorCode::DestinationExists.respond(res);
+                DuckFsErrorCode::DestinationExists.respond(res);
                 return Ok(());
             }
             if !self.args.allow_delete {
-                DufsErrorCode::DeleteDisabled.respond(res);
+                DuckFsErrorCode::DeleteDisabled.respond(res);
                 return Ok(());
             }
         }
@@ -1452,7 +1794,7 @@ impl Server {
             && path.parent() != dest.parent()
             && contains_symlink(path).await
         {
-            DufsErrorCode::Forbidden.respond_with(
+            DuckFsErrorCode::Forbidden.respond_with(
                 res,
                 "Forbidden: cannot move symlinks when access rules are enabled",
             );
@@ -1460,7 +1802,7 @@ impl Server {
         }
 
         if self.guard_root_contained(&dest).await {
-            DufsErrorCode::InvalidDestination.respond(res);
+            DuckFsErrorCode::InvalidDestination.respond(res);
             return Ok(());
         }
 
@@ -1470,7 +1812,7 @@ impl Server {
             .map(|v| v.as_bytes() != b"F")
             .unwrap_or(true);
         if fs::symlink_metadata(&dest).await.is_ok() && !overwrite {
-            DufsErrorCode::DestinationExists.respond(res);
+            DuckFsErrorCode::DestinationExists.respond(res);
             return Ok(());
         }
 
@@ -1664,7 +2006,7 @@ impl Server {
         {
             Some(dest) => dest,
             None => {
-                DufsErrorCode::InvalidDestination.respond(res);
+                DuckFsErrorCode::InvalidDestination.respond(res);
                 return None;
             }
         };
@@ -1688,7 +2030,7 @@ impl Server {
         match guard {
             (_, Some(_), _, _) => {}
             _ => {
-                DufsErrorCode::Forbidden.respond(res);
+                DuckFsErrorCode::Forbidden.respond(res);
                 return None;
             }
         };
@@ -1696,7 +2038,7 @@ impl Server {
         let dest = match self.join_path(&dest_path) {
             Some(dest) => dest,
             None => {
-                DufsErrorCode::InvalidDestination.respond(res);
+                DuckFsErrorCode::InvalidDestination.respond(res);
                 return None;
             }
         };
@@ -2179,6 +2521,33 @@ fn etag_from_metadata(meta: &Metadata) -> Option<String> {
     }
 }
 
+fn parse_task_id(value: &str) -> Option<u64> {
+    if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok()
+}
+
+fn respond_json<T: Serialize>(
+    res: &mut Response,
+    status: StatusCode,
+    value: &T,
+    head_only: bool,
+) -> Result<()> {
+    let output = serde_json::to_string(value)?;
+    res.headers_mut()
+        .typed_insert(ContentType::from(mime_guess::mime::APPLICATION_JSON));
+    res.headers_mut()
+        .typed_insert(ContentLength(output.len() as u64));
+    res.headers_mut()
+        .typed_insert(CacheControl::new().with_no_cache());
+    *res.status_mut() = status;
+    if !head_only {
+        *res.body_mut() = body_full(output);
+    }
+    Ok(())
+}
+
 fn normalize_path<P: AsRef<Path>>(path: P) -> String {
     let path = path.as_ref().to_str().unwrap_or_default();
     if cfg!(windows) {
@@ -2227,7 +2596,7 @@ async fn contains_symlink(path: &Path) -> bool {
 
 fn add_cors(res: &mut Response) {
     // A wildcard origin cannot be combined with credentialed requests, so the
-    // credentials header is deliberately omitted. dufs authenticates with
+    // credentials header is deliberately omitted. duck-fs authenticates with
     // Basic/Digest rather than cookies, and CORS stays as permissive as
     // possible for every other request.
     res.headers_mut()
@@ -2409,7 +2778,7 @@ fn check_preconditions(
             false
         }
         Precondition::Failed => {
-            DufsErrorCode::PreconditionFailed.respond(res);
+            DuckFsErrorCode::PreconditionFailed.respond(res);
             false
         }
     }

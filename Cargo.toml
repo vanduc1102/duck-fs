@@ -1,11 +1,11 @@
 [package]
-name = "dufs"
+name = "duck-fs"
 version = "0.47.0"
 edition = "2021"
 authors = ["sigoden <sigoden@gmail.com>"]
-description = "Dufs is a distinctive utility file server"
+description = "Duck-fs is a distinctive utility file server"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/sigoden/dufs"
+repository = "https://github.com/vanduc1102/duck-fs"
 categories = ["command-line-utilities", "web-programming::http-server"]
 keywords = ["static", "file", "server", "webdav", "cli"]
 
@@ -13,7 +13,7 @@ keywords = ["static", "file", "server", "webdav", "cli"]
 clap = { version = "4.6", features = ["wrap_help", "env"] }
 clap_complete = "4.6"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "signal", "net"]}
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "signal", "net", "process", "sync", "time"]}
 tokio-util = { version = "0.7",  features = ["io-util", "compat"] }
 hyper = { version = "1", features = ["http1", "server"] }
 percent-encoding = "2.3"

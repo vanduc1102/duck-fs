@@ -26,7 +26,26 @@
  * @property {string} editable
  */
 
-var DUFS_MAX_UPLOADINGS = 1;
+/**
+ * @typedef {object} TaskSnapshot
+ * @property {number} id
+ * @property {"copy" | "move"} action
+ * @property {string} source
+ * @property {string} destination
+ * @property {"queued" | "running" | "completed" | "failed" | "canceled"} status
+ * @property {"rsync" | "internal" | "rename"} [engine]
+ * @property {number} bytes_done
+ * @property {number} bytes_total
+ * @property {number} files_done
+ * @property {number} files_total
+ * @property {number} [percent]
+ * @property {string} [error]
+ * @property {number} created_at
+ * @property {number} [started_at]
+ * @property {number} [finished_at]
+ */
+
+var DUCK_FS_MAX_UPLOADINGS = 1;
 
 /**
  * @type {DATA} DATA
@@ -55,17 +74,24 @@ const IFRAME_FORMATS = [
 ];
 
 const MAX_SUBPATHS_COUNT = 1000;
+const VIEW_STORAGE_KEY = "duck-fs-view-mode";
+const SESSION_FINISHED_KEY = "duck-fs-session-finished";
+const TASKS_POLL_INTERVAL = 1000;
 
 const ICONS = {
   dir: `<svg height="16" viewBox="0 0 14 16" width="14"><path fill-rule="evenodd" d="M13 4H7V3c0-.66-.31-1-1-1H1c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1V5c0-.55-.45-1-1-1zM6 4H1V3h5v1z"></path></svg>`,
   symlinkFile: `<svg height="16" viewBox="0 0 12 16" width="12"><path fill-rule="evenodd" d="M8.5 1H1c-.55 0-1 .45-1 1v12c0 .55.45 1 1 1h10c.55 0 1-.45 1-1V4.5L8.5 1zM11 14H1V2h7l3 3v9zM6 4.5l4 3-4 3v-2c-.98-.02-1.84.22-2.55.7-.71.48-1.19 1.25-1.45 2.3.02-1.64.39-2.88 1.13-3.73.73-.84 1.69-1.27 2.88-1.27v-2H6z"></path></svg>`,
   symlinkDir: `<svg height="16" viewBox="0 0 14 16" width="14"><path fill-rule="evenodd" d="M13 4H7V3c0-.66-.31-1-1-1H1c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1V5c0-.55-.45-1-1-1zM1 3h5v1H1V3zm6 9v-2c-.98-.02-1.84.22-2.55.7-.71.48-1.19 1.25-1.45 2.3.02-1.64.39-2.88 1.13-3.73C4.86 8.43 5.82 8 7.01 8V6l4 3-4 3H7z"></path></svg>`,
   file: `<svg height="16" viewBox="0 0 12 16" width="12"><path fill-rule="evenodd" d="M6 5H2V4h4v1zM2 8h7V7H2v1zm0 2h7V9H2v1zm0 2h7v-1H2v1zm10-7.5V14c0 .55-.45 1-1 1H1c-.55 0-1-.45-1-1V2c0-.55.45-1 1-1h7.5L12 4.5zM11 5L8 2H1v12h10V5z"></path></svg>`,
-  download: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg>`,
+  download: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a.5.5 0 0 0 1 1h12a.5.5 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg>`,
   move: `<svg width="16" height="16" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M1.5 1.5A.5.5 0 0 0 1 2v4.8a2.5 2.5 0 0 0 2.5 2.5h9.793l-3.347 3.346a.5.5 0 0 0 .708.708l4.2-4.2a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 8.3H3.5A1.5 1.5 0 0 1 2 6.8V2a.5.5 0 0 0-.5-.5z"/></svg>`,
+  copy: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1v-1z"/><path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h3zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3z"/></svg>`,
   edit: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/></svg>`,
   delete: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.854 7.146a.5.5 0 1 0-.708.708L7.293 9l-1.147 1.146a.5.5 0 0 0 .708.708L8 9.707l1.146 1.147a.5.5 0 0 0 .708-.708L8.707 9l1.147-1.146a.5.5 0 0 0-.708-.708L8 8.293 6.854 7.146z"/><path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/></svg>`,
   view: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zm0 1h8a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1"/></svg>`,
+  check: `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.061L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/></svg>`,
+  error: `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 15A7 7 0 1 0 8 1a7 7 0 0 0 0 14zm-2.354-4.646a.5.5 0 0 1 0-.708L7.293 8 5.646 6.354a.5.5 0 1 1 .708-.708L8 7.293l1.646-1.647a.5.5 0 1 1 .708.708L8.707 8l1.647 1.646a.5.5 0 0 1-.708.708L8 8.707l-1.646 1.647a.5.5 0 0 1-.708 0z"/></svg>`,
+  cancel: `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 15A7 7 0 1 0 8 1a7 7 0 0 0 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/><path d="M4.646 4.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708z"/></svg>`,
 }
 
 /**
@@ -88,7 +114,15 @@ let $pathsTableBody;
 /**
  * @type Element
  */
+let $pathsGrid;
+/**
+ * @type Element
+ */
 let $uploadersTable;
+/**
+ * @type Element
+ */
+let $uploadersBody;
 /**
  * @type Element
  */
@@ -109,6 +143,43 @@ let $logoutBtn;
  * @type Element
  */
 let $userName;
+/**
+ * @type Element
+ */
+let $taskStatusBar;
+/**
+ * @type Element
+ */
+let $taskStatusIcon;
+/**
+ * @type Element
+ */
+let $taskStatusSummary;
+/**
+ * @type Element
+ */
+let $taskList;
+/**
+ * @type Element
+ */
+let $taskClearBtn;
+/**
+ * @type Element
+ */
+let $toastContainer;
+
+let viewMode = "list";
+
+/** @type {TaskSnapshot[]} */
+let allTasks = [];
+/** @type {Map<number, string>} */
+let lastTaskStatus = new Map();
+/** @type {Set<number>} */
+let sessionFinished = new Set();
+/** @type {Set<number>} */
+let ignoredTaskIds = new Set();
+let taskPollInFlight = false;
+let taskPollTimer = null;
 
 // manage unload event to prevent leaving with uploads in progress
 const beforeUnloadHandler = (event) => {
@@ -144,33 +215,98 @@ async function ready() {
   $pathsTable = document.querySelector(".paths-table");
   $pathsTableHead = document.querySelector(".paths-table thead");
   $pathsTableBody = document.querySelector(".paths-table tbody");
+  $pathsGrid = document.querySelector(".paths-grid");
   $uploadersTable = document.querySelector(".uploaders-table");
+  $uploadersBody = $uploadersTable.querySelector("tbody");
   $emptyFolder = document.querySelector(".empty-folder");
   $editor = document.querySelector(".editor");
   $loginBtn = document.querySelector(".login-btn");
   $logoutBtn = document.querySelector(".logout-btn");
   $userName = document.querySelector(".user-name");
+  $taskStatusBar = document.querySelector(".status-bar");
+  $taskStatusIcon = document.getElementById("taskStatusIcon");
+  $taskStatusSummary = document.getElementById("taskStatusSummary");
+  $taskList = document.getElementById("taskList");
+  $taskClearBtn = document.getElementById("taskClearBtn");
+  $toastContainer = document.getElementById("toastContainer");
+
+  viewMode = loadViewMode();
+  sessionFinished = loadSessionFinished();
+  setupTaskUI();
+  setupThemeWatcher();
 
   window.addEventListener('beforeunload', beforeUnloadHandler);
 
   addBreadcrumb(DATA.href, DATA.uri_prefix);
 
   if (DATA.kind === "Index") {
-    document.title = `Index of ${DATA.href} - Dufs`;
+    document.title = `Index of ${DATA.href} - Duck-fs`;
     document.querySelector(".index-page").classList.remove("hidden");
 
     await setupIndexPage();
   } else if (DATA.kind === "Edit") {
-    document.title = `Edit ${DATA.href} - Dufs`;
+    document.title = `Edit ${DATA.href} - Duck-fs`;
     document.querySelector(".editor-page").classList.remove("hidden");
 
     await setupEditorPage();
   } else if (DATA.kind === "View") {
-    document.title = `View ${DATA.href} - Dufs`;
+    document.title = `View ${DATA.href} - Duck-fs`;
     document.querySelector(".editor-page").classList.remove("hidden");
 
     await setupEditorPage();
   }
+
+  startTaskPolling();
+}
+
+function setupThemeWatcher() {
+  if (!window.matchMedia) return;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const apply = () => {
+    document.documentElement.setAttribute("data-bs-theme", media.matches ? "dark" : "light");
+  };
+  if (media.addEventListener) {
+    media.addEventListener("change", apply);
+  } else if (media.addListener) {
+    media.addListener(apply);
+  }
+}
+
+function loadViewMode() {
+  try {
+    const value = localStorage.getItem(VIEW_STORAGE_KEY);
+    if (value === "grid" || value === "list") return value;
+  } catch { }
+  return "list";
+}
+
+function saveViewMode(mode) {
+  try {
+    localStorage.setItem(VIEW_STORAGE_KEY, mode);
+  } catch { }
+}
+
+function loadSessionFinished() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_FINISHED_KEY);
+    if (!raw) return new Set();
+    const ids = JSON.parse(raw);
+    if (!Array.isArray(ids)) return new Set();
+    return new Set(ids.filter((id) => Number.isInteger(id)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveSessionFinished() {
+  try {
+    sessionStorage.setItem(SESSION_FINISHED_KEY, JSON.stringify([...sessionFinished]));
+  } catch { }
+}
+
+function markTaskFinished(id) {
+  sessionFinished.add(id);
+  saveSessionFinished();
 }
 
 class Uploader {
@@ -218,7 +354,7 @@ class Uploader {
   upload() {
     const { idx, name, url } = this;
     const encodedName = encodedStr(name);
-    $uploadersTable.insertAdjacentHTML("beforeend", `
+    $uploadersBody.insertAdjacentHTML("beforeend", `
   <tr id="upload${idx}" class="uploader">
     <td class="path cell-icon">
       ${getPathSvg()}
@@ -229,8 +365,8 @@ class Uploader {
     <td class="cell-status" id="uploadStatus${idx}"></td>
     <td class="cell-size" id="uploadSize${idx}"></td>
     <td class="cell-percent" id="uploadPercent${idx}"></td>
-    <td class="cell-speed" id="uploadSpeed${idx}"></td>
-    <td class="cell-eta" id="uploadEta${idx}"></td>
+    <td class="cell-speed d-none d-md-table-cell" id="uploadSpeed${idx}"></td>
+    <td class="cell-eta d-none d-md-table-cell" id="uploadEta${idx}"></td>
   </tr>`);
     $uploadersTable.classList.remove("hidden");
     $emptyFolder.classList.add("hidden");
@@ -274,7 +410,7 @@ class Uploader {
           this.complete();
         } else {
           if (ajax.status != 0) {
-            const code = ajax.getResponseHeader("x-dufs-error-code");
+            const code = ajax.getResponseHeader("x-duck-fs-error-code");
             if (code === "upload-disabled") {
               this.fail("upload is disabled");
             } else if (code === "delete-disabled") {
@@ -363,7 +499,7 @@ class Uploader {
   }
 
   fail(reason = "") {
-    this.$status.innerHTML = `<span title="${reason}">✗</span><span class="retry-btn" id="retry${this.idx}" title="Retry">↻</span>`;
+    this.$status.innerHTML = `<span title="${escapeHtml(reason)}">✗</span><span class="retry-btn" id="retry${this.idx}" title="Retry">↻</span>`;
     this.$speed.textContent = "";
     this.$eta.textContent = "";
     failUploaders.set(this.idx, this);
@@ -385,7 +521,7 @@ Uploader.queues = [];
 
 
 Uploader.runQueue = async () => {
-  if (Uploader.runnings >= DUFS_MAX_UPLOADINGS) return;
+  if (Uploader.runnings >= DUCK_FS_MAX_UPLOADINGS) return;
   if (Uploader.queues.length == 0) return;
   Uploader.runnings++;
   let uploader = Uploader.queues.shift();
@@ -461,12 +597,31 @@ async function setupIndexPage() {
     setupSearch();
   }
 
+  setupViewToggle();
   renderPathsTableHead();
   renderPathsTableBody();
 
   if (DATA.user) {
     setupDownloadWithToken();
   }
+}
+
+function setupViewToggle() {
+  const toggle = document.querySelector(".view-toggle");
+  const $listBtn = document.getElementById("viewListBtn");
+  const $gridBtn = document.getElementById("viewGridBtn");
+  if (!toggle || !$listBtn || !$gridBtn) return;
+  toggle.classList.remove("hidden");
+  $listBtn.addEventListener("click", () => {
+    viewMode = "list";
+    saveViewMode(viewMode);
+    updatePathsVisibility();
+  });
+  $gridBtn.addEventListener("click", () => {
+    viewMode = "grid";
+    saveViewMode(viewMode);
+    updatePathsVisibility();
+  });
 }
 
 /**
@@ -481,7 +636,7 @@ function renderPathsTableHead() {
     },
     {
       name: "mtime",
-      props: ``,
+      props: `class="d-none d-md-table-cell"`,
       text: "Last Modified",
     },
     {
@@ -513,27 +668,51 @@ function renderPathsTableHead() {
 }
 
 /**
- * Render path table tbody
+ * Render path table tbody and grid
  */
 function renderPathsTableBody() {
   if (DATA.paths && DATA.paths.length > 0) {
     const len = DATA.paths.length;
-    if (len > 0) {
-      $pathsTable.classList.remove("hidden");
-    }
     // Show an action column when it is available for the current directory or
     // at least one entry. Rows without permission render the action disabled.
+    const showCopy =
+      DATA.allow_upload || DATA.paths.some((p) => p?.allow_upload);
     const showMove =
       (DATA.allow_upload && DATA.allow_delete) ||
       DATA.paths.some((p) => p?.allow_upload && p?.allow_delete);
     const showDelete =
       DATA.allow_delete || DATA.paths.some((p) => p?.allow_delete);
     for (let i = 0; i < len; i++) {
-      addPath(DATA.paths[i], i, showMove, showDelete);
+      addPath(DATA.paths[i], i, showMove, showCopy, showDelete);
     }
+    updatePathsVisibility();
   } else {
+    updatePathsVisibility();
+  }
+}
+
+function updatePathsVisibility() {
+  const $listBtn = document.getElementById("viewListBtn");
+  const $gridBtn = document.getElementById("viewGridBtn");
+  if ($listBtn && $gridBtn) {
+    $listBtn.classList.toggle("active", viewMode === "list");
+    $gridBtn.classList.toggle("active", viewMode === "grid");
+  }
+  const hasPaths = DATA.paths && DATA.paths.some((p) => !!p);
+  if (!hasPaths) {
+    $pathsTable.classList.add("hidden");
+    $pathsGrid.classList.add("hidden");
     $emptyFolder.textContent = DIR_EMPTY_NOTE;
     $emptyFolder.classList.remove("hidden");
+    return;
+  }
+  $emptyFolder.classList.add("hidden");
+  if (viewMode === "grid") {
+    $pathsTable.classList.add("hidden");
+    $pathsGrid.classList.remove("hidden");
+  } else {
+    $pathsGrid.classList.add("hidden");
+    $pathsTable.classList.remove("hidden");
   }
 }
 
@@ -543,13 +722,13 @@ function renderPathsTableBody() {
  * @param {string} title
  */
 function disabledAction(icon, title) {
-  return `<span class="action-btn disabled" title="${title}" aria-disabled="true">${icon}</span>`;
+  return `<span class="action-btn disabled" title="${escapeHtml(title)}" aria-disabled="true">${icon}</span>`;
 }
 
 /**
  * Explain why an entry cannot be modified by the current account.
  * @param {PathItem} file
- * @param {"move" | "delete" | "edit"} action
+ * @param {"copy" | "move" | "delete" | "edit"} action
  */
 function deniedReason(file, action) {
   if (file.readonly_descendant) {
@@ -566,14 +745,17 @@ function deniedReason(file, action) {
  * @param {PathItem} file
  * @param {number} index
  * @param {boolean} showMove
+ * @param {boolean} showCopy
  * @param {boolean} showDelete
  */
-function addPath(file, index, showMove, showDelete) {
+function addPath(file, index, showMove, showCopy, showDelete) {
+  if (!file) return;
   const encodedName = encodedStr(file.name);
   let url = newUrl(file.name);
   let actionDelete = "";
   let actionDownload = "";
   let actionMove = "";
+  let actionCopy = "";
   let actionEdit = "";
   let actionView = "";
   let isDir = file.path_type.endsWith("Dir");
@@ -581,27 +763,31 @@ function addPath(file, index, showMove, showDelete) {
     url += "/";
     if (DATA.allow_archive) {
       actionDownload = `
-      <div class="action-btn">
-        <a class="dlwt" href="${url}?zip" title="Download folder as a .zip file" download>${ICONS.download}</a>
-      </div>`;
+      <a class="action-btn dlwt" href="${url}?zip" title="Download folder as a .zip file" download>${ICONS.download}</a>`;
     }
   } else {
     actionDownload = `
-    <div class="action-btn" >
-      <a class="dlwt" href="${url}" title="Download file" download>${ICONS.download}</a>
-    </div>`;
+      <a class="action-btn dlwt" href="${url}" title="Download file" download>${ICONS.download}</a>`;
   }
   const canMove = file.allow_upload && file.allow_delete;
+  const canCopy = file.allow_upload;
   const canEdit = !isDir && canMove;
+  if (showCopy) {
+    if (canCopy) {
+      actionCopy = `<button type="button" onclick="copyPath(${index})" class="action-btn" title="Copy">${ICONS.copy}</button>`;
+    } else {
+      actionCopy = disabledAction(ICONS.copy, `Cannot copy: ${deniedReason(file, "copy")}`);
+    }
+  }
   if (showMove) {
     if (canMove) {
-      actionMove = `<div onclick="movePath(${index})" class="action-btn" id="moveBtn${index}" title="Move & Rename">${ICONS.move}</div>`;
+      actionMove = `<button type="button" onclick="movePath(${index})" class="action-btn" title="Move & Rename">${ICONS.move}</button>`;
     } else {
       actionMove = disabledAction(ICONS.move, `Cannot move: ${deniedReason(file, "move")}`);
     }
     if (!isDir) {
       if (canEdit) {
-        actionEdit = `<a class="action-btn" title="Edit file" target="_blank" href="${url}?edit">${ICONS.edit}</a>`;
+        actionEdit = `<a class="action-btn" title="Edit file" target="_blank" rel="noopener" href="${url}?edit">${ICONS.edit}</a>`;
       } else {
         actionEdit = disabledAction(ICONS.edit, `Cannot edit: ${deniedReason(file, "edit")}`);
       }
@@ -609,25 +795,23 @@ function addPath(file, index, showMove, showDelete) {
   }
   if (showDelete) {
     if (file.allow_delete) {
-      actionDelete = `
-    <div onclick="deletePath(${index})" class="action-btn" id="deleteBtn${index}" title="Delete">${ICONS.delete}</div>`;
+      actionDelete = `<button type="button" onclick="deletePath(${index})" class="action-btn" title="Delete">${ICONS.delete}</button>`;
     } else {
       actionDelete = disabledAction(ICONS.delete, `Cannot delete: ${deniedReason(file, "delete")}`);
     }
   }
   if (!canEdit && !isDir) {
-    actionView = `<a class="action-btn" title="View file" target="_blank" href="${url}?view">${ICONS.view}</a>`;
+    actionView = `<a class="action-btn" title="View file" target="_blank" rel="noopener" href="${url}?view">${ICONS.view}</a>`;
   }
-  let actionCell = `
-  <td class="cell-actions">
+  let actionButtons = `
     ${actionDownload}
     ${actionView}
+    ${actionCopy}
     ${actionMove}
     ${actionDelete}
-    ${actionEdit}
-  </td>`;
+    ${actionEdit}`;
 
-  let sizeDisplay = isDir ? formatDirSize(file.size) : formatFileSize(file.size).join(" ");
+  let sizeDisplay = isDir ? formatDirSize(file.size).trim() : formatFileSize(file.size).join(" ");
 
   $pathsTableBody.insertAdjacentHTML("beforeend", `
 <tr id="addPath${index}">
@@ -635,12 +819,25 @@ function addPath(file, index, showMove, showDelete) {
     ${getPathSvg(file.path_type)}
   </td>
   <td class="path cell-name">
-    <a href="${url}" ${isDir ? "" : `target="_blank"`}>${encodedName}</a>
+    <a href="${url}" ${isDir ? "" : `target="_blank" rel="noopener"`}>${encodedName}</a>
   </td>
-  <td class="cell-mtime">${formatMtime(file.mtime)}</td>
+  <td class="cell-mtime d-none d-md-table-cell">${formatMtime(file.mtime)}</td>
   <td class="cell-size">${sizeDisplay}</td>
-  ${actionCell}
+  <td class="cell-actions">${actionButtons}</td>
 </tr>`);
+
+  $pathsGrid.insertAdjacentHTML("beforeend", `
+<div class="path-card" id="gridPath${index}">
+  <div class="card-main">
+    <div class="path-icon">${getPathSvg(file.path_type)}</div>
+    <a class="path-name" href="${url}" ${isDir ? "" : `target="_blank" rel="noopener"`}>${encodedName}</a>
+    <div class="path-meta">
+      <span>${isDir ? sizeDisplay : formatFileSize(file.size).join(" ")}</span>
+      <span>${formatMtime(file.mtime)}</span>
+    </div>
+  </div>
+  <div class="path-actions">${actionButtons}</div>
+</div>`);
 }
 
 function setupDropzone() {
@@ -839,12 +1036,9 @@ async function deletePath(index) {
   if (!file) return;
   await doDeletePath(file.name, newUrl(file.name), () => {
     document.getElementById(`addPath${index}`)?.remove();
+    document.getElementById(`gridPath${index}`)?.remove();
     DATA.paths[index] = null;
-    if (!DATA.paths.find(v => !!v)) {
-      $pathsTable.classList.add("hidden");
-      $emptyFolder.textContent = DIR_EMPTY_NOTE;
-      $emptyFolder.classList.remove("hidden");
-    }
+    updatePathsVisibility();
   });
 }
 
@@ -869,17 +1063,104 @@ async function doDeletePath(name, url, cb) {
 }
 
 /**
- * Move path
+ * Join the current directory href with an entry name to a root-relative path.
+ * @param {string} href
+ * @param {string} name
+ */
+function joinRootPath(href, name) {
+  const base = href === "/" ? "" : href.replace(/\/+$/, "");
+  const relative = name.replace(/^\/+/, "");
+  return `${base}/${relative}`;
+}
+
+function rootPathToUrl(rootPath) {
+  const parts = rootPath.split("/").filter(v => v.length > 0);
+  return DATA.uri_prefix + parts.map(encodeURIComponent).join("/");
+}
+
+/**
+ * Copy path in background
  * @param {number} index
- * @returns
+ */
+async function copyPath(index) {
+  const file = DATA.paths[index];
+  if (!file) return;
+  const sourcePath = joinRootPath(DATA.href, file.name);
+  await startRemotePathTask("copy", sourcePath, `${sourcePath} copy`);
+}
+
+/**
+ * Move path in background
+ * @param {number} index
  */
 async function movePath(index) {
   const file = DATA.paths[index];
   if (!file) return;
-  const fileUrl = newUrl(file.name);
-  const newFileUrl = await doMovePath(fileUrl);
-  if (newFileUrl) {
-    location.href = newFileUrl.split("/").slice(0, -1).join("/");
+  const sourcePath = joinRootPath(DATA.href, file.name);
+  await startRemotePathTask("move", sourcePath, sourcePath);
+}
+
+async function startRemotePathTask(action, sourcePath, defaultDest) {
+  let newPath = prompt(action === "copy" ? "Enter copy destination path" : "Enter new path", defaultDest);
+  if (!newPath) return;
+  newPath = newPath.trim();
+  if (!newPath) return;
+  if (!newPath.startsWith("/")) newPath = "/" + newPath;
+  if (newPath === sourcePath) {
+    if (action === "move") return;
+    alert("Source and destination must be different");
+    return;
+  }
+  try {
+    await checkAuth();
+    const destUrl = rootPathToUrl(newPath);
+    const res1 = await fetch(destUrl, {
+      method: "HEAD",
+    });
+    if (res1.status === 200) {
+      if (!confirm("Override existing file or folder?")) {
+        return;
+      }
+    }
+    const task = await startTask(action, sourcePath, newPath);
+    if (task && isActiveStatus(task.status)) {
+      showToast(`${capitalize(action)} started in the background`, "primary");
+    }
+  } catch (err) {
+    reportTaskError(action, sourcePath, newPath, err);
+  }
+}
+
+async function startTask(action, source, destination) {
+  const res = await fetch(tasksUrl(), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ action, source, destination }),
+  });
+  await assertResOK(res);
+  const task = await res.json();
+  registerTask(task);
+  pollTasks().catch(() => { });
+  return task;
+}
+
+function reportTaskError(action, source, destination, err) {
+  const verb = action === "copy" ? "copy" : "move";
+  const gerund = action === "copy" ? "copying" : "moving";
+  if (err.code === "readonly-descendant") {
+    alert(`Cannot ${verb} \`${source}\`: the directory contains read-only entries`);
+  } else if (err.code === "upload-disabled" || err.code === "delete-disabled") {
+    alert(`Cannot ${verb} \`${source}\`: ${gerund} is disabled`);
+  } else if (err.code === "too-many-tasks") {
+    alert(`Cannot ${verb} \`${source}\`: too many background tasks are already pending`);
+  } else if (err.code === "invalid-task" || err.code === "invalid-path" || err.code === "invalid-destination") {
+    alert(`Cannot ${verb} \`${source}\` to \`${destination}\`: ${err.message}`);
+  } else if (err.code === "forbidden") {
+    alert(`Cannot ${verb} \`${source}\`: ${err.message}`);
+  } else {
+    alert(`Cannot ${verb} \`${source}\` to \`${destination}\`, ${err.message}`);
   }
 }
 
@@ -1030,6 +1311,391 @@ async function addFileEntries(entries, dirs) {
   }
 }
 
+/* Background tasks UI */
+
+function tasksUrl() {
+  return `${DATA.uri_prefix}__duck-fs__/tasks`;
+}
+
+function setupTaskUI() {
+  if ($taskList) {
+    $taskList.addEventListener("click", async (event) => {
+      const btn = event.target.closest(".task-cancel-btn");
+      if (!btn) return;
+      const id = Number(btn.dataset.taskId);
+      if (!id) return;
+      btn.disabled = true;
+      try {
+        await cancelTask(id);
+      } catch (err) {
+        btn.disabled = false;
+        showToast(`Failed to cancel task: ${err.message}`, "danger");
+      }
+    });
+  }
+  if ($taskClearBtn) {
+    $taskClearBtn.addEventListener("click", () => {
+      for (const id of sessionFinished) {
+        ignoredTaskIds.add(id);
+      }
+      sessionFinished.clear();
+      saveSessionFinished();
+      renderTasksUI();
+    });
+  }
+}
+
+function startTaskPolling() {
+  pollTasks().catch(() => { });
+  if (taskPollTimer) clearInterval(taskPollTimer);
+  taskPollTimer = setInterval(() => {
+    if (!document.hidden) {
+      pollTasks().catch(() => { });
+    }
+  }, TASKS_POLL_INTERVAL);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      pollTasks().catch(() => { });
+    }
+  });
+}
+
+async function pollTasks() {
+  if (taskPollInFlight) return;
+  taskPollInFlight = true;
+  try {
+    const res = await fetch(tasksUrl());
+    if (!res.ok) return;
+    const tasks = await res.json();
+    if (!Array.isArray(tasks)) return;
+    processTaskUpdate(tasks);
+  } finally {
+    taskPollInFlight = false;
+  }
+}
+
+function processTaskUpdate(tasks) {
+  const prevStatus = new Map(lastTaskStatus);
+  allTasks = tasks;
+  for (const task of tasks) {
+    const prev = prevStatus.get(task.id);
+    if (prev && isActiveStatus(prev) && isFinishedStatus(task.status)) {
+      markTaskFinished(task.id);
+      handleTaskFinished(task);
+    }
+    if (isActiveStatus(task.status)) {
+      lastTaskStatus.set(task.id, task.status);
+    } else if (prev && isActiveStatus(prev)) {
+      lastTaskStatus.delete(task.id);
+    }
+  }
+  renderTasksUI();
+}
+
+function registerTask(task) {
+  const existing = allTasks.findIndex((item) => item.id === task.id);
+  if (existing >= 0) {
+    allTasks[existing] = task;
+  } else {
+    allTasks.push(task);
+  }
+  if (isActiveStatus(task.status)) {
+    lastTaskStatus.set(task.id, task.status);
+  } else {
+    lastTaskStatus.delete(task.id);
+    if (!sessionFinished.has(task.id)) {
+      markTaskFinished(task.id);
+      handleTaskFinished(task);
+    }
+  }
+  renderTasksUI();
+}
+
+async function cancelTask(id) {
+  const res = await fetch(`${tasksUrl()}/${id}/cancel`, {
+    method: "POST",
+  });
+  await assertResOK(res);
+  const task = await res.json();
+  const existing = allTasks.findIndex((item) => item.id === task.id);
+  if (existing >= 0) {
+    allTasks[existing] = task;
+  } else {
+    allTasks.push(task);
+  }
+  if (isFinishedStatus(task.status)) {
+    lastTaskStatus.delete(task.id);
+    markTaskFinished(task.id);
+  }
+  renderTasksUI();
+  pollTasks().catch(() => { });
+}
+
+function handleTaskFinished(task) {
+  const action = capitalize(task.action);
+  let message = `${action} ${task.status}: ${task.source} → ${task.destination}`;
+  if (task.status === "completed") {
+    showToast(`${action} completed: ${task.source} → ${task.destination}`, "success");
+  } else if (task.status === "failed") {
+    showToast(`${action} failed: ${task.error || `${task.source} → ${task.destination}`}`, "danger");
+  } else {
+    showToast(`${action} canceled: ${task.source}`, "secondary");
+  }
+  if (task.status === "completed" && DATA.kind === "Index" && isTaskInCurrentDir(task)) {
+    setTimeout(() => {
+      location.reload();
+    }, 600);
+  }
+}
+
+function isTaskInCurrentDir(task) {
+  const current = normalizeHref(DATA.href);
+  const currentPrefix = current === "/" ? "/" : `${current}/`;
+  const sourcePrefix = task.source === "/" ? "/" : `${task.source}/`;
+  const destinationPrefix = task.destination === "/" ? "/" : `${task.destination}/`;
+  return (
+    dirOfPath(task.source) === current ||
+    dirOfPath(task.destination) === current ||
+    `${task.source}/`.startsWith(currentPrefix) ||
+    `${task.destination}/`.startsWith(currentPrefix) ||
+    `${current}/`.startsWith(sourcePrefix) ||
+    `${current}/`.startsWith(destinationPrefix)
+  );
+}
+
+function normalizeHref(href) {
+  if (!href || href === "/") return "/";
+  return href.replace(/\/+$/, "");
+}
+
+function dirOfPath(path) {
+  const idx = path.lastIndexOf("/");
+  if (idx <= 0) return "/";
+  return path.slice(0, idx);
+}
+
+function isActiveStatus(status) {
+  return status === "queued" || status === "running";
+}
+
+function isFinishedStatus(status) {
+  return status === "completed" || status === "failed" || status === "canceled";
+}
+
+function taskPercent(task) {
+  if (typeof task.percent === "number") {
+    return Math.max(0, Math.min(100, task.percent));
+  }
+  if (task.bytes_total > 0) {
+    return Math.max(0, Math.min(100, (task.bytes_done / task.bytes_total) * 100));
+  }
+  if (task.files_total > 0) {
+    return Math.max(0, Math.min(100, (task.files_done / task.files_total) * 100));
+  }
+  if (task.status === "completed") return 100;
+  return null;
+}
+
+function taskStatusLabel(status) {
+  switch (status) {
+    case "queued": return "Queued";
+    case "running": return "Running";
+    case "completed": return "Completed";
+    case "failed": return "Failed";
+    case "canceled": return "Canceled";
+    default: return capitalize(status || "");
+  }
+}
+
+function taskStatusBadgeClass(status) {
+  switch (status) {
+    case "completed": return "text-bg-success";
+    case "failed": return "text-bg-danger";
+    case "canceled": return "text-bg-secondary";
+    case "running": return "text-bg-primary";
+    default: return "text-bg-secondary";
+  }
+}
+
+function taskActionBadgeClass(action) {
+  return action === "copy" ? "text-bg-primary" : "text-bg-warning";
+}
+
+function taskMetaText(task) {
+  const parts = [taskStatusLabel(task.status)];
+  if (task.engine) parts.push(task.engine);
+  if (task.files_total > 0) parts.push(`${task.files_done}/${task.files_total} files`);
+  if (task.bytes_total > 0) {
+    const unit = formatFileSize(task.bytes_total)[1];
+    const [done] = formatFileSize(Math.min(task.bytes_done, task.bytes_total), unit);
+    const [total] = formatFileSize(task.bytes_total, unit);
+    parts.push(`${done}/${total} ${unit}`);
+  }
+  const pct = taskPercent(task);
+  if (pct != null) parts.push(formatPercent(pct));
+  return parts.join(" · ");
+}
+
+function statusIconHtml(status) {
+  switch (status) {
+    case "completed":
+      return `<span class="text-success d-inline-flex">${ICONS.check}</span>`;
+    case "failed":
+      return `<span class="text-danger d-inline-flex">${ICONS.error}</span>`;
+    case "canceled":
+      return `<span class="text-secondary d-inline-flex">${ICONS.cancel}</span>`;
+    case "running":
+    case "queued":
+    default:
+      return `<span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>`;
+  }
+}
+
+function renderTasksUI() {
+  renderStatusBar();
+  renderTaskList();
+}
+
+function renderStatusBar() {
+  if (!$taskStatusBar) return;
+  const active = allTasks.filter((task) => isActiveStatus(task.status));
+  const finished = allTasks.filter((task) => !isActiveStatus(task.status) && sessionFinished.has(task.id) && !ignoredTaskIds.has(task.id));
+  const hasVisible = active.length > 0 || finished.length > 0;
+  $taskStatusBar.classList.toggle("hidden", !hasVisible);
+  document.body.classList.toggle("has-status-bar", hasVisible);
+  if (!hasVisible) {
+    if ($taskStatusIcon) $taskStatusIcon.innerHTML = "";
+    if ($taskStatusSummary) $taskStatusSummary.innerHTML = "";
+    if ($taskClearBtn) $taskClearBtn.classList.add("hidden");
+    return;
+  }
+
+  if (active.length > 0) {
+    const primary = active[0];
+    const overview = active.map(taskPercent).filter((v) => v != null);
+    const overall = overview.length > 0 ? overview.reduce((a, b) => a + b, 0) / overview.length : null;
+    const more = active.length > 1 ? ` (+${active.length - 1} more)` : "";
+    const title = `${capitalize(primary.action)} · ${primary.source} → ${primary.destination}${more}`;
+    const subtitle = taskMetaText(primary);
+    const progressClass = overall == null
+      ? "progress-bar progress-bar-striped progress-bar-animated"
+      : "progress-bar";
+    const progressWidth = overall == null ? 100 : overall;
+    if ($taskStatusIcon) {
+      $taskStatusIcon.innerHTML = statusIconHtml(primary.status);
+    }
+    if ($taskStatusSummary) {
+      $taskStatusSummary.innerHTML = `
+        <div class="status-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+        <div class="d-flex align-items-center gap-2">
+          <div class="progress flex-grow-1" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progressWidth)}">
+            <div class="${progressClass}" style="width: ${progressWidth}%"></div>
+          </div>
+          <span class="status-subtitle flex-shrink-0">${escapeHtml(subtitle)}</span>
+        </div>`;
+    }
+    if ($taskClearBtn) $taskClearBtn.classList.add("hidden");
+  } else {
+    const latest = finished[finished.length - 1];
+    const more = finished.length > 1 ? ` (+${finished.length - 1} more)` : "";
+    const action = capitalize(latest.action);
+    let title;
+    if (latest.status === "completed") {
+      title = `${action} completed · ${latest.source} → ${latest.destination}${more}`;
+    } else if (latest.status === "failed") {
+      title = `${action} failed · ${latest.error || latest.source}${more}`;
+    } else {
+      title = `${action} canceled · ${latest.source}${more}`;
+    }
+    const subtitle = taskMetaText(latest);
+    if ($taskStatusIcon) {
+      $taskStatusIcon.innerHTML = statusIconHtml(latest.status);
+    }
+    if ($taskStatusSummary) {
+      $taskStatusSummary.innerHTML = `
+        <div class="status-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+        <div class="status-subtitle">${escapeHtml(subtitle)}</div>`;
+    }
+    if ($taskClearBtn) $taskClearBtn.classList.remove("hidden");
+  }
+}
+
+function renderTaskList() {
+  if (!$taskList) return;
+  const sorted = [...allTasks].sort((a, b) => {
+    const aActive = isActiveStatus(a.status) ? 0 : 1;
+    const bActive = isActiveStatus(b.status) ? 0 : 1;
+    if (aActive !== bActive) return aActive - bActive;
+    return b.id - a.id;
+  });
+  if (sorted.length === 0) {
+    $taskList.innerHTML = `<div class="text-secondary small text-center py-4">No background tasks</div>`;
+    return;
+  }
+  $taskList.innerHTML = sorted.slice(0, 100).map((task) => {
+    const pct = taskPercent(task);
+    const width = pct == null ? 0 : pct;
+    const active = isActiveStatus(task.status);
+    const progressClass = active
+      ? `progress-bar progress-bar-striped${task.status === "running" ? " progress-bar-animated" : ""}`
+      : `progress-bar${task.status === "completed" ? " bg-success" : task.status === "failed" ? " bg-danger" : ""}`;
+    const cancelBtn = active
+      ? `<button type="button" class="btn btn-sm btn-outline-danger task-cancel-btn flex-shrink-0" data-task-id="${task.id}">Cancel</button>`
+      : "";
+    const errorHtml = task.error
+      ? `<div class="task-error mt-1">${escapeHtml(task.error)}</div>`
+      : "";
+    return `
+      <div class="task-card" data-task-id="${task.id}">
+        <div class="d-flex align-items-start gap-2">
+          <span class="badge task-badge ${taskActionBadgeClass(task.action)} flex-shrink-0">${escapeHtml(task.action)}</span>
+          <div class="flex-grow-1 min-w-0">
+            <div class="task-route">${escapeHtml(task.source)} <span class="text-secondary">→</span> ${escapeHtml(task.destination)}</div>
+            <div class="task-meta mt-1">${escapeHtml(taskMetaText(task))}</div>
+          </div>
+          <span class="badge task-badge ${taskStatusBadgeClass(task.status)} flex-shrink-0">${escapeHtml(taskStatusLabel(task.status))}</span>
+          ${cancelBtn}
+        </div>
+        <div class="progress mt-2" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(width)}">
+          <div class="${progressClass}" style="width: ${width}%"></div>
+        </div>
+        ${errorHtml}
+      </div>`;
+  }).join("");
+}
+
+function showToast(message, variant = "primary") {
+  if (!$toastContainer || !window.bootstrap?.Toast) return;
+  const el = document.createElement("div");
+  el.className = `toast align-items-center text-bg-${variant} border-0`;
+  el.setAttribute("role", "alert");
+  el.setAttribute("aria-live", "assertive");
+  el.setAttribute("aria-atomic", "true");
+  el.innerHTML = `
+    <div class="d-flex">
+      <div class="toast-body">${escapeHtml(message)}</div>
+      <button type="button" class="btn-close ${variant === "light" || variant === "warning" ? "" : "btn-close-white"} me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+    </div>`;
+  $toastContainer.appendChild(el);
+  el.addEventListener("hidden.bs.toast", () => el.remove());
+  const toast = new bootstrap.Toast(el, { delay: 4000 });
+  toast.show();
+}
+
+function capitalize(value) {
+  if (!value) return "";
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[char]));
+}
 
 function newUrl(name) {
   let url = baseUrl();
@@ -1128,7 +1794,7 @@ function encodedStr(rawStr) {
 async function assertResOK(res) {
   if (!(res.status >= 200 && res.status < 300)) {
     const err = new Error(await res.text() || `Invalid status ${res.status}`);
-    err.code = res.headers.get("x-dufs-error-code");
+    err.code = res.headers.get("x-duck-fs-error-code");
     throw err;
   }
 }

@@ -2,14 +2,14 @@
 
 ## Supported Versions
 
-The latest release of *dufs* is supported. The fixes for any security issues found will be included
+The latest release of *duck-fs* is supported. The fixes for any security issues found will be included
 in the next release.
 
 
 ## Reporting a Vulnerability
 
-Please [use *dufs*'s security advisory reporting tool provided by
-GitHub](https://github.com/sigoden/dufs/security/advisories/new) to report security issues.
+Please [use *duck-fs*'s security advisory reporting tool provided by
+GitHub](https://github.com/vanduc1102/duck-fs/security/advisories/new) to report security issues.
 
 We strive to fix security issues as quickly as possible. Across the industry, often the developers'
 slowness in developing and releasing a fix is the biggest delay in the process; we take pride in
@@ -58,27 +58,27 @@ name grants no access — reads and writes still return `401`/`403` without cred
 `--enable-cors` is an explicit opt-in that lets every origin call the API. Responses carry
 `Access-Control-Allow-Origin: *`, wildcard methods and exposed headers, and allow `Authorization`, so
 any web page can list, download, upload, or delete content whenever the corresponding global
-permissions are enabled. *Dufs* uses HTTP Basic/Digest rather than cookies, so a page can only act
+permissions are enabled. *Duck-fs* uses HTTP Basic/Digest rather than cookies, so a page can only act
 with credentials it already knows. There is no origin allowlist: the flag always applies to every
 origin. This is the purpose of the flag, not a bypass of the server's permissions.
 
 Enabling it exposes the API to any website. Use `--auth` for sensitive content, and avoid the flag
 on an unauthenticated writable instance that is only meant to be reached locally.
 
-### XSS from files served by dufs
+### XSS from files served by duck-fs
 
 Files are served inline with their natural content type, including HTML/SVG/XML, so a malicious file
-executes script on *dufs*'s origin. This is not handled because *dufs* exists to serve the files it
+executes script on *duck-fs*'s origin. This is not handled because *duck-fs* exists to serve the files it
 stores: forcing this active content to download broke opening HTML files from the web UI and was
-reverted. Operators are responsible for not hosting untrusted content and for isolating *dufs* on
+reverted. Operators are responsible for not hosting untrusted content and for isolating *duck-fs* on
 its own origin.
 
 ### Path authorization and hard links
 
 A hard link is a second directory entry for an existing file. Path canonicalization does not merge
-hard links, so *dufs* cannot tell that two paths refer to the same object. Creating a hard link
-requires local filesystem access, which *dufs* does not provide over HTTP. Treat local write access
-to a served tree as equivalent to the permissions *dufs* grants through that path, not as a trust
+hard links, so *duck-fs* cannot tell that two paths refer to the same object. Creating a hard link
+requires local filesystem access, which *duck-fs* does not provide over HTTP. Treat local write access
+to a served tree as equivalent to the permissions *duck-fs* grants through that path, not as a trust
 boundary between accounts.
 
 ### Share tokens for hashed-password accounts

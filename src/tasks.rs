@@ -462,7 +462,8 @@ impl TaskManager {
                 return Err(canceled());
             }
             if let Err(err) = remove_path(&src).await {
-                return Err(err).with_context(|| format!("failed to remove source {}", task.source));
+                return Err(err)
+                    .with_context(|| format!("failed to remove source {}", task.source));
             }
         }
         Ok(())
@@ -716,14 +717,8 @@ fn same_entry_kind(src_meta: &Metadata, dst_meta: &Metadata) -> bool {
 }
 
 fn is_source_newer(src_meta: &Metadata, dst_meta: &Metadata) -> bool {
-    let src_time = src_meta
-        .modified()
-        .ok()
-        .or_else(|| src_meta.created().ok());
-    let dst_time = dst_meta
-        .modified()
-        .ok()
-        .or_else(|| dst_meta.created().ok());
+    let src_time = src_meta.modified().ok().or_else(|| src_meta.created().ok());
+    let dst_time = dst_meta.modified().ok().or_else(|| dst_meta.created().ok());
     matches!((src_time, dst_time), (Some(src), Some(dst)) if src > dst)
 }
 
@@ -825,11 +820,10 @@ async fn remove_path(path: &Path) -> Result<()> {
 }
 
 fn percent_of(done: u64, total: u64) -> Option<u8> {
-    if total == 0 {
-        None
-    } else {
-        Some((done.min(total) * 100 / total) as u8)
-    }
+    done.min(total)
+        .saturating_mul(100)
+        .checked_div(total)
+        .map(|value| value as u8)
 }
 
 fn is_cross_device(err: &std::io::Error) -> bool {

@@ -4,9 +4,7 @@ use crate::auth::{www_authenticate, AccessControl, AccessPaths, AccessPerm, Entr
 use crate::error::DuckFsErrorCode;
 use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream};
 use crate::noscript::{detect_noscript, generate_noscript_html};
-use crate::tasks::{
-    ConflictPolicy, TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH,
-};
+use crate::tasks::{ConflictPolicy, TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH};
 use crate::utils::{
     decode_uri, encode_uri, get_file_name, glob, join_within, parse_range, try_get_file_name,
 };
@@ -639,13 +637,7 @@ impl Server {
         let user = match self
             .args
             .auth
-            .identify(
-                relative_path,
-                &method,
-                request_target,
-                authorization,
-                token,
-            )
+            .identify(relative_path, &method, request_target, authorization, token)
             .await
         {
             Ok(user) => user,
@@ -875,11 +867,7 @@ impl Server {
     }
 
     fn cancel_task(&self, id: u64, user: Option<&str>, res: &mut Response) -> Result<()> {
-        let Some(task) = self
-            .tasks
-            .get(id)
-            .filter(|task| task.is_owned_by(user))
-        else {
+        let Some(task) = self.tasks.get(id).filter(|task| task.is_owned_by(user)) else {
             DuckFsErrorCode::TaskNotFound.respond(res);
             return Ok(());
         };
@@ -1389,10 +1377,8 @@ impl Server {
                     }
                 },
             }
-            res.headers_mut().insert(
-                "cache-control",
-                HeaderValue::from_static("no-cache"),
-            );
+            res.headers_mut()
+                .insert("cache-control", HeaderValue::from_static("no-cache"));
             res.headers_mut().insert(
                 "x-content-type-options",
                 HeaderValue::from_static("nosniff"),

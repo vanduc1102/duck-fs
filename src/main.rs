@@ -158,6 +158,9 @@ fn serve(args: Args, running: Arc<AtomicBool>) -> Result<Vec<JoinHandle<()>>> {
                 {
                     let mut path_buf = path.as_bytes().to_vec();
                     path_buf[0] = b'\0';
+                    // SAFETY: `path_buf` starts as valid `OsStr` bytes and only
+                    // the first byte is replaced with NUL, which is valid in
+                    // Unix `OsStr` encoding on Linux/Android.
                     unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(&path_buf) }
                         .to_os_string()
                 } else {

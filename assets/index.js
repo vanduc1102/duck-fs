@@ -1058,7 +1058,7 @@ function setupContextMenu() {
   const $indexPage = document.querySelector(".index-page");
   if (!$contextMenu || !$indexPage) return;
 
-  $indexPage.addEventListener("contextmenu", handleContextMenuOpen);
+  document.addEventListener("contextmenu", handleContextMenuOpen);
   $contextMenu.addEventListener("click", handleContextMenuClick);
   $contextMenu.addEventListener("keydown", handleContextMenuNavigation);
   document.addEventListener(
@@ -1094,7 +1094,7 @@ function handleContextMenuOpen(event) {
   if (!(target instanceof Element)) return;
   if (
     target.closest(
-      "textarea, select, [contenteditable='true'], input:not([type='checkbox']):not([type='radio']), .selection-bar, .uploaders-wrapper",
+      "textarea, select, [contenteditable='true'], input:not([type='checkbox']):not([type='radio']), .head, .selection-bar, .uploaders-wrapper, .modal, .offcanvas, .toast-container, .status-bar, .editor-page",
     )
   )
     return;
@@ -1154,7 +1154,11 @@ function handleContextMenuShortcut(event) {
     return;
   }
 
-  if (active.closest(".paths-table-wrapper, .paths-grid, .empty-folder")) {
+  if (
+    active.closest(
+      ".paths-table-wrapper, .paths-grid, .empty-folder, .index-page, .main",
+    )
+  ) {
     event.preventDefault();
     const rect = active.getBoundingClientRect();
     openContextMenu(

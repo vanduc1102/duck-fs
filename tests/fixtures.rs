@@ -1,24 +1,35 @@
 use assert_fs::fixture::TempDir;
 use assert_fs::prelude::*;
-use port_check::free_local_port;
 use reqwest::Url;
 use rstest::fixture;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[allow(dead_code)]
 pub type Error = Box<dyn std::error::Error>;
 
-// `free_local_port` has to release the port before duck-fs can bind it, so two
+// A picked port has to be released before duck-fs can bind it, so two
 // tests can pick the same port in that window (see #726). Ports are therefore
 // registered here from the moment they are picked until the server using them
 // has exited, and picking a port skips the ones already registered. The list
 // only covers a single test binary (fixtures.rs is compiled into each one),
 // which is enough because `cargo test` runs test binaries one at a time.
+//
+// Picked ports also stay below the OS ephemeral ranges (49152+ on
+// Windows/macOS, 32768+ on Linux): an ephemeral port picked for a test
+// server can be handed to another test's client connection in the window
+// before duck-fs binds it, failing startup with "address already in use".
 #[allow(dead_code)]
 static RESERVED_PORTS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+#[allow(dead_code)]
+static PORT_SEED_COUNTER: AtomicU32 = AtomicU32::new(0);
+#[allow(dead_code)]
+const TEST_PORT_MIN: u16 = 20_000;
+#[allow(dead_code)]
+const TEST_PORT_SPAN: u64 = 12_000;
 
 #[allow(dead_code)]
 pub const BIN_FILE: &str = "😀.bin";
@@ -129,9 +140,24 @@ pub struct Port {
 impl Port {
     fn reserve() -> Port {
         let mut reserved = RESERVED_PORTS.lock().unwrap_or_else(|e| e.into_inner());
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos() as u64)
+            .unwrap_or_default();
+        let counter = u64::from(PORT_SEED_COUNTER.fetch_add(1, Ordering::Relaxed));
+        let mut seed = nanos
+            ^ (u64::from(std::process::id()) << 32)
+            ^ counter.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            | 1;
         for _ in 0..100 {
-            let num = free_local_port().expect("Couldn't find a free local port");
-            if !reserved.contains(&num) {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let num = TEST_PORT_MIN + (seed % TEST_PORT_SPAN) as u16;
+            if reserved.contains(&num) {
+                continue;
+            }
+            if std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, num)).is_ok() {
                 reserved.push(num);
                 return Port { num };
             }

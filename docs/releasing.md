@@ -27,8 +27,7 @@ Review the diff and edit the generated `CHANGELOG.md` entry with the actual rele
 ## 2. Verify the build
 
 ```sh
-cargo check --locked
-cargo test --all
+scripts/check.sh
 ```
 
 ## 3. Commit, tag, and push

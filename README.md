@@ -473,6 +473,23 @@ Here are some Third-party customize UI project:
 
 </details>
 
+## Development
+
+Install Rust components and run all local quality checks:
+
+```sh
+rustup component add rustfmt clippy
+scripts/check.sh
+```
+
+`scripts/check.sh` runs:
+
+- `cargo fmt --all --check`
+- `cargo clippy --locked --all --all-targets --all-features -- -D warnings`
+- `cargo test --locked --all --all-features`
+
+Formatting and lint configuration lives in `rustfmt.toml`, `clippy.toml`, `.editorconfig`, and the `[lints]` section of `Cargo.toml`. CI runs the same checks on Linux, macOS, and Windows.
+
 ## License
 
 Copyright (c) 2022-2024 duck-fs-developers.

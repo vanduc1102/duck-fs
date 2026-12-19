@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.7] - 2026-12-19
+
+### Features
+
+- Added Explorer-style right-click context menus for files/folders and folder backgrounds with permission-aware actions, multi-select support, viewport clamping, and keyboard navigation (`Shift+F10` / Context Menu key).
+- Added Rename from the context menu with validation, extension-preserving selection for files, and safe `MOVE` with `Overwrite: F`.
+- Added macOS-style bulk rename for multiple selected items from the selection bar and selection context menu, with Replace Text, Add Text, and Format modes (`{name}`, `{n}`, `{ext}`, `{date}`), live preview, validation, and collision protection.
+- Updated the Move action to use a scissors icon, and moved Rename/Information to context menu only by removing row/card action icons.
+- Added semantic severity colors for topbar and multi-select action icons, with consistent hover, active, and disabled states in light and dark themes.
+- Reworked Background Tasks cards for long paths with `From` / `To` ellipsis lines, full-path tooltips, a dedicated progress bar with numeric percentage, and full-width metadata.
+- Added keyboard focus outlines on path rows and cards.
+
+### Bug Fixes
+
+- Fixed topbar and multi-select severity buttons losing their icons on hover.
+- Fixed very long task paths causing horizontal overflow in the Background Tasks panel.
+
 ## [1.0.6] - 2026-12-19
 
 ### Features

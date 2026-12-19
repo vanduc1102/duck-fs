@@ -198,6 +198,10 @@ const ICONS = {
     "eye",
     `<path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z"/><path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0"/>`,
   ),
+  info: bootstrapIcon(
+    "info-circle",
+    `<path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/><path d="M7.3 6.8h1.4v5H7.3zm.7-2.95a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/>`,
+  ),
   check: bootstrapIcon(
     "check-circle-fill",
     `<path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05"/>`,
@@ -418,6 +422,7 @@ async function ready() {
   clipboardState = loadClipboard();
   setupTaskUI();
   setupConflictModal();
+  setupInfoModal();
   setupNavigationButtons();
   setupThemeWatcher();
 
@@ -1426,6 +1431,7 @@ const ACTION_VARIANTS = {
   edit: "primary",
   move: "warning",
   delete: "danger",
+  info: "secondary",
 };
 
 function actionBtnClass(action) {
@@ -1537,14 +1543,17 @@ function addPath(file, index, showMove, showCopy, showDelete) {
   if (!canEdit && !isDir) {
     actionView = `<a class="${actionBtnClass("view")}" title="View file" target="_blank" rel="noopener" href="${url}?view">${ICONS.view}</a>`;
   }
+  const actionInfo = `<button type="button" onclick="showItemInfo(${index})" class="${actionBtnClass("info")}" title="Information" aria-label="Information about ${escapeHtml(file.name)}">${ICONS.info}</button>`;
   const gridActionButtons = `
     ${actionDownload}
     ${actionView}
     ${actionCopy}
     ${actionMove}
     ${actionDelete}
-    ${actionEdit}`;
+    ${actionEdit}
+    ${actionInfo}`;
   const listActionButtons = `
+    ${actionInfo}
     ${actionEdit}
     ${actionView}
     ${actionDownload}
@@ -2129,6 +2138,291 @@ function movePath(index) {
   );
 }
 
+/* Item info modal */
+
+let infoTaskId = null;
+let infoPollTimer = null;
+let infoSnapshot = null;
+let infoPath = null;
+let infoFile = null;
+
+function setupInfoModal() {
+  const modalEl = document.getElementById("infoModal");
+  if (!modalEl) return;
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    const wasActive =
+      infoTaskId != null &&
+      infoSnapshot &&
+      isActiveStatus(infoSnapshot.status);
+    stopInfoPolling();
+    const id = infoTaskId;
+    infoTaskId = null;
+    infoSnapshot = null;
+    if (wasActive && id != null) {
+      fetch(`${tasksUrl()}/${id}/cancel`, { method: "POST" }).catch(() => {});
+    }
+  });
+  document
+    .getElementById("infoCancelBtn")
+    ?.addEventListener("click", cancelInfoScan);
+  document
+    .getElementById("infoHashBtn")
+    ?.addEventListener("click", computeInfoHash);
+}
+
+function stopInfoPolling() {
+  if (infoPollTimer) {
+    clearInterval(infoPollTimer);
+    infoPollTimer = null;
+  }
+}
+
+async function showItemInfo(index) {
+  const file = DATA.paths[index];
+  if (!file) return;
+  stopInfoPolling();
+  infoFile = file;
+  infoPath = joinRootPath(DATA.href, file.name);
+  infoSnapshot = null;
+  infoTaskId = null;
+
+  const title = document.getElementById("infoModalLabel");
+  if (title) title.textContent = `Information — ${file.name}`;
+
+  const hashWrap = document.getElementById("infoHashWrap");
+  const hashText = document.getElementById("infoHashText");
+  const hashBtn = document.getElementById("infoHashBtn");
+  const showHash = !isDirectoryPathType(file.path_type);
+  hashWrap?.classList.toggle("hidden", !showHash);
+  if (hashText) hashText.textContent = "SHA-256 not computed yet.";
+  if (hashBtn) hashBtn.disabled = false;
+
+  const isDir = isDirectoryPathType(file.path_type);
+  const scanEl = document.getElementById("infoScan");
+  scanEl?.classList.toggle("hidden", !isDir);
+  setInfoScanText("Starting scan…", 0);
+  renderInfoDetails(file, null, null);
+
+  const modalEl = document.getElementById("infoModal");
+  const modal =
+    modalEl && window.bootstrap?.Modal
+      ? bootstrap.Modal.getOrCreateInstance(modalEl)
+      : null;
+  modal?.show();
+
+  try {
+    const res = await fetch(tasksUrl(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "info", source: infoPath }),
+    });
+    await assertResOK(res);
+    const task = await res.json();
+    infoTaskId = task.id;
+    infoSnapshot = task;
+    updateInfoScan(task);
+    if (isFinishedStatus(task.status)) {
+      finishInfoTask(task);
+    } else {
+      infoPollTimer = setInterval(() => {
+        pollInfoTask().catch(() => {});
+      }, 500);
+    }
+  } catch (err) {
+    setInfoScanText(`Could not start scan: ${err.message}`, 0);
+    document.getElementById("infoCancelBtn")?.classList.add("hidden");
+  }
+}
+
+async function pollInfoTask() {
+  if (infoTaskId == null) return;
+  const res = await fetch(`${tasksUrl()}/${infoTaskId}`);
+  if (!res.ok) return;
+  const task = await res.json();
+  infoSnapshot = task;
+  if (isFinishedStatus(task.status)) {
+    stopInfoPolling();
+    finishInfoTask(task);
+  } else {
+    updateInfoScan(task);
+  }
+}
+
+function finishInfoTask(task) {
+  if (task.status === "completed" && task.info && infoFile) {
+    document.getElementById("infoScan")?.classList.add("hidden");
+    renderInfoDetails(infoFile, task.info, task.skipped || 0);
+  } else if (task.status === "failed") {
+    setInfoScanText(`Scan failed: ${task.error || "unknown error"}`, 0);
+    document.getElementById("infoCancelBtn")?.classList.add("hidden");
+  } else if (task.status === "canceled") {
+    setInfoScanText("Scan canceled.", 0);
+    document.getElementById("infoCancelBtn")?.classList.add("hidden");
+  }
+}
+
+function updateInfoScan(task) {
+  const scanned = task.files_done || 0;
+  const text =
+    task.files_total > 0
+      ? `Scanning… ${scanned} of ${task.files_total} files`
+      : `Scanning… ${scanned} files scanned`;
+  setInfoScanText(text, taskPercent(task) ?? 0);
+}
+
+function setInfoScanText(text, percent) {
+  const textEl = document.getElementById("infoScanText");
+  if (textEl) textEl.textContent = text;
+  const bar = document.getElementById("infoScanBar");
+  if (bar) {
+    bar.style.width = `${percent}%`;
+    bar.parentElement?.setAttribute("aria-valuenow", `${Math.round(percent)}`);
+  }
+}
+
+async function cancelInfoScan() {
+  if (infoTaskId == null) return;
+  try {
+    const res = await fetch(`${tasksUrl()}/${infoTaskId}/cancel`, {
+      method: "POST",
+    });
+    await assertResOK(res);
+  } catch {
+    // The next poll still reports the task state.
+  }
+  await pollInfoTask().catch(() => {});
+}
+
+async function computeInfoHash() {
+  const hashText = document.getElementById("infoHashText");
+  const hashBtn = document.getElementById("infoHashBtn");
+  if (!infoPath || !hashText) return;
+  if (hashBtn) hashBtn.disabled = true;
+  hashText.textContent = "Computing SHA-256…";
+  try {
+    const res = await fetch(`${rootPathToUrl(infoPath)}?hash`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const hash = (await res.text()).trim();
+    hashText.textContent = hash ? `SHA-256: ${hash}` : "SHA-256 unavailable.";
+  } catch {
+    hashText.textContent =
+      "SHA-256 unavailable (hashing may not be enabled on this server).";
+  }
+}
+
+function infoRow(label, value) {
+  if (value === null || value === undefined || value === "") return "";
+  return `<div class="info-row"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(String(value))}</dd></div>`;
+}
+
+function formatBytes(bytes) {
+  return `${formatFileSize(bytes).join(" ")} (${Number(bytes).toLocaleString()} bytes)`;
+}
+
+function permissionText(modeOctal, readonly) {
+  const mode = `0${modeOctal.toString(8).padStart(3, "0")}`;
+  const letters = "rwxrwxrwx";
+  let rwx = "";
+  for (let i = 0; i < 9; i++) {
+    rwx += modeOctal & (1 << (8 - i)) ? letters[i] : "-";
+  }
+  return `${mode} (${rwx})${readonly ? " · read-only" : ""}`;
+}
+
+function infoTypeLabel(file, info) {
+  const labels = {
+    Dir: "Folder",
+    SymlinkDir: "Symlink to folder",
+    File: "File",
+    SymlinkFile: "Symlink to file",
+  };
+  let label = labels[file.path_type] || file.path_type;
+  if (info?.symlink_target) label += ` → ${info.symlink_target}`;
+  return label;
+}
+
+function renderInfoDetails(file, info, skipped) {
+  const el = document.getElementById("infoDetails");
+  if (!el) return;
+  const rows = [];
+  rows.push(infoRow("Name", file.name));
+  rows.push(infoRow("Path", infoPath));
+  rows.push(infoRow("Type", infoTypeLabel(file, info)));
+  if (info && info.kind === "dir") {
+    rows.push(infoRow("Total size", formatBytes(info.total_size_bytes)));
+  } else if (info) {
+    rows.push(infoRow("Size", formatBytes(info.size_bytes)));
+  } else if (isDirectoryPathType(file.path_type)) {
+    rows.push(
+      infoRow("Direct items", formatDirSize(file.size).trim()),
+    );
+  } else {
+    rows.push(infoRow("Size", formatBytes(file.size)));
+  }
+  rows.push(
+    infoRow("Modified", formatMtime(info?.modified_ms ?? file.mtime)),
+  );
+  if (info?.created_ms) rows.push(infoRow("Created", formatMtime(info.created_ms)));
+  if (info?.mime) rows.push(infoRow("Content type", info.mime));
+  if (info && info.mode_octal != null) {
+    rows.push(
+      infoRow("Permissions", permissionText(info.mode_octal, info.readonly)),
+    );
+  } else if (info && info.readonly) {
+    rows.push(infoRow("Permissions", "Read-only"));
+  }
+  if (info && info.uid != null && info.gid != null) {
+    rows.push(infoRow("Owner", `uid ${info.uid} · gid ${info.gid}`));
+  }
+  if (info?.link_count > 1) {
+    rows.push(infoRow("Hard links", `${info.link_count}`));
+  }
+  if (file.etag) rows.push(infoRow("ETag", file.etag));
+  if (file.readonly_descendant) {
+    rows.push(infoRow("Access", "Contains read-only entries"));
+  }
+
+  let html = `<div class="info-section-title">Item</div><dl class="info-details">${rows.join("")}</dl>`;
+
+  if (isDirectoryPathType(file.path_type)) {
+    let contents;
+    if (info) {
+      const contentRows = [
+        infoRow("Total size", formatBytes(info.total_size_bytes)),
+        infoRow("Files", Number(info.file_count).toLocaleString()),
+        infoRow("Folders", Number(info.dir_count).toLocaleString()),
+        infoRow("Symlinks", Number(info.symlink_count).toLocaleString()),
+        infoRow("Total items", Number(info.total_count).toLocaleString()),
+        infoRow(
+          "Direct items",
+          Number(info.direct_children).toLocaleString(),
+        ),
+        infoRow("Maximum depth", `${info.max_depth}`),
+        infoRow("Newest modified", formatMtime(info.newest_mtime_ms ?? 0)),
+        infoRow("Oldest modified", formatMtime(info.oldest_mtime_ms ?? 0)),
+      ];
+      if (info.largest_file) {
+        contentRows.push(
+          infoRow(
+            "Largest file",
+            `${info.largest_file.path} (${formatBytes(info.largest_file.size_bytes)})`,
+          ),
+        );
+      }
+      if (skipped > 0) {
+        contentRows.push(
+          infoRow("Skipped entries", `${skipped} (not readable)`),
+        );
+      }
+      contents = contentRows.join("");
+    } else {
+      contents = infoRow("Contents", "Scanning…");
+    }
+    html += `<div class="info-section-title">Contents</div><dl class="info-details">${contents}</dl>`;
+  }
+  el.innerHTML = html;
+}
+
 let conflictModalResolver = null;
 
 function setupConflictModal() {
@@ -2707,6 +3001,8 @@ async function cancelTask(id) {
 }
 
 function handleTaskFinished(task) {
+  // Info scans report inside their own modal, not the task panel/toasts.
+  if (task.action === "info") return;
   const action = capitalize(task.action);
   let message = `${action} ${task.status}: ${task.source} → ${task.destination}`;
   if (task.status === "completed") {
@@ -2867,8 +3163,9 @@ function renderTasksUI() {
 
 function renderStatusBar() {
   if (!$taskStatusBar) return;
-  const active = allTasks.filter((task) => isActiveStatus(task.status));
-  const finished = allTasks.filter(
+  const visibleTasks = allTasks.filter((task) => task.action !== "info");
+  const active = visibleTasks.filter((task) => isActiveStatus(task.status));
+  const finished = visibleTasks.filter(
     (task) =>
       !isActiveStatus(task.status) &&
       sessionFinished.has(task.id) &&
@@ -2940,7 +3237,9 @@ function renderStatusBar() {
 
 function renderTaskList() {
   if (!$taskList) return;
-  const sorted = [...allTasks].sort((a, b) => {
+  const sorted = allTasks
+    .filter((task) => task.action !== "info")
+    .sort((a, b) => {
     const aActive = isActiveStatus(a.status) ? 0 : 1;
     const bActive = isActiveStatus(b.status) ? 0 : 1;
     if (aActive !== bActive) return aActive - bActive;

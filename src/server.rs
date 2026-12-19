@@ -80,6 +80,7 @@ pub struct Server {
 struct TaskRequest {
     action: TaskAction,
     source: String,
+    #[serde(default)]
     destination: String,
     #[serde(default)]
     conflict: ConflictPolicy,
@@ -751,7 +752,7 @@ impl Server {
         user: Option<String>,
         res: &mut Response,
     ) -> Result<()> {
-        if !self.args.allow_upload {
+        if input.action != TaskAction::Info && !self.args.allow_upload {
             DuckFsErrorCode::UploadDisabled.respond(res);
             return Ok(());
         }
@@ -766,11 +767,16 @@ impl Server {
                 return Ok(());
             }
         };
-        let dest_rel = match self.resolve_task_path(&input.destination) {
-            Some(path) => path,
-            None => {
-                DuckFsErrorCode::InvalidDestination.respond(res);
-                return Ok(());
+        let dest_rel = if input.action == TaskAction::Info {
+            // Info tasks have no destination; report the source as both.
+            source_rel.clone()
+        } else {
+            match self.resolve_task_path(&input.destination) {
+                Some(path) => path,
+                None => {
+                    DuckFsErrorCode::InvalidDestination.respond(res);
+                    return Ok(());
+                }
             }
         };
         let (Some(source_abs), Some(dest_abs)) =
@@ -779,7 +785,9 @@ impl Server {
             DuckFsErrorCode::InvalidDestination.respond(res);
             return Ok(());
         };
-        if source_abs.starts_with(&dest_abs) || dest_abs.starts_with(&source_abs) {
+        if input.action != TaskAction::Info
+            && (source_abs.starts_with(&dest_abs) || dest_abs.starts_with(&source_abs))
+        {
             DuckFsErrorCode::InvalidTask.respond_with(
                 res,
                 "Invalid Task Request: source and destination must not overlap",
@@ -801,10 +809,10 @@ impl Server {
             DuckFsErrorCode::InvalidDestination.respond(res);
             return Ok(());
         }
-        let source_method = if input.action == TaskAction::Move {
-            Method::DELETE
-        } else {
-            Method::PUT
+        let source_method = match input.action {
+            TaskAction::Move => Method::DELETE,
+            TaskAction::Info => Method::GET,
+            TaskAction::Copy => Method::PUT,
         };
         let Some(source_access) = self
             .args
@@ -827,31 +835,34 @@ impl Server {
             DuckFsErrorCode::ReadonlyDescendant.respond(res);
             return Ok(());
         }
-        let Some(dest_access) = self
-            .args
-            .auth
-            .user_guard(
-                user.as_deref(),
-                &dest_rel,
-                &Method::PUT,
-                &self.args.serve_path,
-            )
-            .await
-        else {
-            DuckFsErrorCode::Forbidden.respond(res);
-            return Ok(());
-        };
-        if let Ok(dest_meta) = fs::symlink_metadata(&dest_abs).await {
-            if input.action == TaskAction::Copy
-                && input.conflict != ConflictPolicy::Skip
-                && !self.args.allow_delete
-            {
-                DuckFsErrorCode::DeleteDisabled.respond(res);
+        if input.action != TaskAction::Info {
+            let Some(dest_access) = self
+                .args
+                .auth
+                .user_guard(
+                    user.as_deref(),
+                    &dest_rel,
+                    &Method::PUT,
+                    &self.args.serve_path,
+                )
+                .await
+            else {
+                DuckFsErrorCode::Forbidden.respond(res);
                 return Ok(());
-            }
-            if dest_meta.is_dir() && dest_access.has_stricter_descendant(AccessPerm::ReadWrite) {
-                DuckFsErrorCode::ReadonlyDescendant.respond(res);
-                return Ok(());
+            };
+            if let Ok(dest_meta) = fs::symlink_metadata(&dest_abs).await {
+                if input.action == TaskAction::Copy
+                    && input.conflict != ConflictPolicy::Skip
+                    && !self.args.allow_delete
+                {
+                    DuckFsErrorCode::DeleteDisabled.respond(res);
+                    return Ok(());
+                }
+                if dest_meta.is_dir() && dest_access.has_stricter_descendant(AccessPerm::ReadWrite)
+                {
+                    DuckFsErrorCode::ReadonlyDescendant.respond(res);
+                    return Ok(());
+                }
             }
         }
         if input.action == TaskAction::Move
@@ -873,6 +884,8 @@ impl Server {
             destination_abs: dest_abs,
             owner: user,
             conflict: input.conflict,
+            auth: self.args.auth.clone(),
+            serve_root: self.args.serve_path.clone(),
         };
         let Some(task) = self.tasks.create(spec) else {
             DuckFsErrorCode::TooManyTasks.respond(res);

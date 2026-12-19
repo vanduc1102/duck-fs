@@ -414,6 +414,114 @@ fn task_copy_conflict_smart_merges_directory(
 }
 
 #[rstest]
+fn task_info_folder(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let root = server.path();
+    std::fs::create_dir_all(root.join("src/sub"))?;
+    std::fs::write(root.join("src/a.txt"), "aaaa")?;
+    std::fs::write(root.join("src/big.txt"), "0123456789")?;
+    std::fs::write(root.join("src/sub/b.txt"), "bb")?;
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("a.txt", root.join("src/link.txt"))?;
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file("a.txt", root.join("src/link.txt"))?;
+    set_mtime(&root.join("src/a.txt"), 1_000);
+    set_mtime(&root.join("src/big.txt"), 3_000);
+    set_mtime(&root.join("src/sub/b.txt"), 2_000);
+
+    let finished = create_and_wait_with_conflict(&server, "info", "/src", "/src", None)?;
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["action"], "info");
+    assert_eq!(finished["skipped"], 0);
+    let info = &finished["info"];
+    assert_eq!(info["kind"], "dir");
+    assert_eq!(info["total_size_bytes"], 16);
+    assert_eq!(info["file_count"], 3);
+    assert_eq!(info["dir_count"], 1);
+    assert_eq!(info["symlink_count"], 1);
+    assert_eq!(info["total_count"], 5);
+    assert_eq!(info["direct_children"], 4);
+    assert_eq!(info["max_depth"], 2);
+    assert_eq!(info["largest_file"]["path"], "big.txt");
+    assert_eq!(info["largest_file"]["size_bytes"], 10);
+    assert_eq!(info["oldest_mtime_ms"], 1_000_000);
+    assert!(info["newest_mtime_ms"].as_u64().unwrap_or(0) >= 3_000_000);
+    #[cfg(unix)]
+    assert!(info["mode_octal"]
+        .as_u64()
+        .is_some_and(|mode| mode & 0o777 == 0o755));
+
+    let finished =
+        create_and_wait_with_conflict(&server, "info", "/src/a.txt", "/src/a.txt", None)?;
+    assert_eq!(finished["status"], "completed");
+    let info = &finished["info"];
+    assert_eq!(info["kind"], "file");
+    assert_eq!(info["size_bytes"], 4);
+    assert_eq!(info["total_size_bytes"], 4);
+    assert_eq!(info["file_count"], 1);
+    assert_eq!(info["mime"], "text/plain");
+    assert_eq!(info["largest_file"]["path"], "a.txt");
+    assert_eq!(info["largest_file"]["size_bytes"], 4);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[rstest]
+fn task_info_skips_unreadable_entries(
+    #[with(&["-A", "-a", "alice:alice@/src:rw"])] server: TestServer,
+) -> Result<(), Error> {
+    let root = server.path();
+    std::fs::create_dir_all(root.join("src"))?;
+    std::fs::create_dir_all(root.join("shared/team"))?;
+    std::fs::write(root.join("src/ok.txt"), "ok")?;
+    std::fs::write(root.join("shared/team/secret.txt"), "secret")?;
+    // Alice's grant covers /src only: the canonical target of this link
+    // (shared/team) is outside it, so the entry must be skipped, not counted.
+    std::os::unix::fs::symlink("../shared/team", root.join("src/team-link"))?;
+
+    let body = serde_json::to_string(&json!({
+        "action": "info",
+        "source": "/src",
+    }))?;
+    let resp = reqwest::blocking::Client::new()
+        .post(tasks_url(&server))
+        .basic_auth("alice", Some("alice"))
+        .header("Content-Type", "application/json")
+        .body(body)
+        .send()?;
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let created: Value = serde_json::from_str(&resp.text()?)?;
+    let id = created["id"].as_u64().expect("task id");
+    let finished = {
+        let start = Instant::now();
+        loop {
+            let text = reqwest::blocking::Client::new()
+                .get(format!("{tasks_url}/{id}", tasks_url = tasks_url(&server)))
+                .basic_auth("alice", Some("alice"))
+                .send()?
+                .text()?;
+            let value: Value = serde_json::from_str(&text)?;
+            if matches!(
+                value["status"].as_str().unwrap_or_default(),
+                "completed" | "failed" | "canceled"
+            ) {
+                break value;
+            }
+            assert!(
+                start.elapsed() <= Duration::from_secs(10),
+                "task {id} timed out"
+            );
+            sleep(Duration::from_millis(50));
+        }
+    };
+    assert_eq!(finished["status"], "completed");
+    assert_eq!(finished["skipped"], 1);
+    let info = &finished["info"];
+    assert_eq!(info["file_count"], 1);
+    assert_eq!(info["symlink_count"], 0);
+    Ok(())
+}
+
+#[rstest]
 fn task_move_conflict_newer(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
     std::fs::write(server.path().join("move-newer-src.txt"), "newer")?;
     std::fs::write(server.path().join("move-newer-dst.txt"), "older")?;

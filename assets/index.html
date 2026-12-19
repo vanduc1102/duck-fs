@@ -337,6 +337,38 @@
     </div>
   </div>
 
+  <div class="modal fade" id="infoModal" tabindex="-1" aria-labelledby="infoModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable conflict-modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="infoModalLabel">Information</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="infoDetails"></div>
+          <div class="hidden mt-2" id="infoScan">
+            <div class="d-flex align-items-center gap-2">
+              <div class="text-secondary small flex-grow-1" id="infoScanText" role="status" aria-live="polite">Scanning…</div>
+              <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" id="infoCancelBtn">Cancel scan</button>
+            </div>
+            <div class="progress mt-2" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-bar progress-bar-striped progress-bar-animated" id="infoScanBar" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="hidden mt-2" id="infoHashWrap">
+            <div class="d-flex align-items-center gap-2">
+              <span class="text-secondary small flex-grow-1" id="infoHashText">SHA-256 not computed yet.</span>
+              <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="infoHashBtn">Compute SHA-256</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" id="infoCloseBtn">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container position-fixed end-0 p-2 p-sm-3" id="toastContainer"></div>
 
   <template id="index-data">__INDEX_DATA__</template>

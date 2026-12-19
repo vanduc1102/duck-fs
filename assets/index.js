@@ -190,6 +190,10 @@ const ICONS = {
     "pencil-square",
     `<path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"/><path fill-rule="evenodd" d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"/>`,
   ),
+  rename: bootstrapIcon(
+    "pencil",
+    `<path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325"/>`,
+  ),
   delete: bootstrapIcon(
     "trash",
     `<path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/>`,
@@ -451,6 +455,8 @@ async function ready() {
   setupTaskUI();
   setupConflictModal();
   setupInfoModal();
+  setupRenameModal();
+  setupBulkRenameModal();
   setupNavigationButtons();
   setupThemeWatcher();
 
@@ -746,6 +752,8 @@ function updatePasteButton() {
     "btn-outline-primary",
     clipboardState?.action !== "move",
   );
+  $pasteBtn.classList.toggle("severity-warning", clipboardState?.action === "move");
+  $pasteBtn.classList.toggle("severity-primary", clipboardState?.action !== "move");
   const canPaste = isIndex && hasClipboard && !!DATA.allow_upload;
   $pasteBtn.disabled = !canPaste;
   if (!canPaste) {
@@ -846,6 +854,7 @@ function setupSelectionMode() {
       const action = btn.dataset.selectionAction;
       if (action === "copy") copySelectedPaths();
       else if (action === "move") moveSelectedPaths();
+      else if (action === "rename") renameSelectedPaths();
       else if (action === "delete") deleteSelectedPaths();
     });
   });
@@ -944,10 +953,13 @@ function updateSelectionUI() {
   const canMove =
     entries.length > 0 &&
     entries.every(({ file }) => file.allow_upload && file.allow_delete);
+  const canRename =
+    entries.length > 0 && entries.every(({ file }) => canRenameFile(file));
   const canDelete =
     entries.length > 0 && entries.every(({ file }) => file.allow_delete);
   setBulkActionState("copy", canCopy, entries.length);
   setBulkActionState("move", canMove, entries.length);
+  setBulkActionState("rename", canRename, entries.length);
   setBulkActionState("delete", canDelete, entries.length);
 }
 
@@ -1017,6 +1029,17 @@ function moveSelectedPaths() {
     );
   }
   setSelectionMode(false);
+}
+
+function renameSelectedPaths() {
+  const entries = selectedEntries();
+  if (entries.length === 0 || !entries.every(({ file }) => canRenameFile(file)))
+    return;
+  if (entries.length === 1) {
+    openRenameModal(entries[0].index);
+    return;
+  }
+  openBulkRenameModal();
 }
 
 /* Context menu */
@@ -1298,6 +1321,9 @@ function runContextMenuAction(action, target) {
     case "move":
       movePath(index);
       break;
+    case "rename":
+      openRenameModal(index);
+      break;
     case "delete":
       deletePath(index);
       break;
@@ -1309,6 +1335,9 @@ function runContextMenuAction(action, target) {
       break;
     case "move-selected":
       moveSelectedPaths();
+      break;
+    case "rename-selected":
+      renameSelectedPaths();
       break;
     case "delete-selected":
       deleteSelectedPaths();
@@ -1460,6 +1489,14 @@ function itemContextMenuHtml(index) {
       parts.push(contextMenuItem("view", ICONS.view, "View"));
     }
   }
+  parts.push(
+    contextMenuItem("rename", ICONS.rename, "Rename…", {
+      disabled: !canMove,
+      title: canMove
+        ? `Rename ${file.name}`
+        : `Cannot rename: ${deniedReason(file, "rename")}`,
+    }),
+  );
   parts.push(contextMenuSeparator());
   parts.push(
     contextMenuItem("copy", ICONS.copy, "Copy", {
@@ -1498,6 +1535,7 @@ function selectionContextMenuHtml(index) {
   const canMove = entries.every(
     ({ file }) => file.allow_upload && file.allow_delete,
   );
+  const canRename = entries.every(({ file }) => canRenameFile(file));
   const canDelete = entries.every(({ file }) => file.allow_delete);
   const total = DATA.paths ? DATA.paths.filter((file) => !!file).length : 0;
   const allSelected = total > 0 && entries.length === total;
@@ -1517,6 +1555,21 @@ function selectionContextMenuHtml(index) {
         ? `Move ${entries.length} selected item${entries.length === 1 ? "" : "s"}`
         : "Cannot move: some selected items are read-only",
     }),
+  );
+  parts.push(
+    contextMenuItem(
+      "rename-selected",
+      ICONS.rename,
+      entries.length === 1 ? "Rename…" : `Rename ${entries.length} items…`,
+      {
+        disabled: !canRename,
+        title: canRename
+          ? entries.length === 1
+            ? `Rename ${entries[0].file.name}`
+            : `Rename ${entries.length} selected items`
+          : "Cannot rename: some selected items are read-only",
+      },
+    ),
   );
   parts.push(
     contextMenuItem("delete-selected", ICONS.delete, "Delete selected", {
@@ -2078,7 +2131,6 @@ const ACTION_VARIANTS = {
   edit: "primary",
   move: "warning",
   delete: "danger",
-  info: "secondary",
 };
 
 function actionBtnClass(action) {
@@ -2099,7 +2151,7 @@ function disabledAction(icon, title, action) {
 /**
  * Explain why an entry cannot be modified by the current account.
  * @param {PathItem} file
- * @param {"copy" | "move" | "delete" | "edit"} action
+ * @param {"copy" | "move" | "rename" | "delete" | "edit"} action
  */
 function deniedReason(file, action) {
   if (file.readonly_descendant) {
@@ -2190,17 +2242,14 @@ function addPath(file, index, showMove, showCopy, showDelete) {
   if (!canEdit && !isDir) {
     actionView = `<a class="${actionBtnClass("view")}" title="View file" target="_blank" rel="noopener" href="${url}?view">${ICONS.view}</a>`;
   }
-  const actionInfo = `<button type="button" onclick="showItemInfo(${index})" class="${actionBtnClass("info")}" title="Information" aria-label="Information about ${escapeHtml(file.name)}">${ICONS.info}</button>`;
   const gridActionButtons = `
     ${actionDownload}
     ${actionView}
     ${actionCopy}
     ${actionMove}
     ${actionDelete}
-    ${actionEdit}
-    ${actionInfo}`;
+    ${actionEdit}`;
   const listActionButtons = `
-    ${actionInfo}
     ${actionEdit}
     ${actionView}
     ${actionDownload}
@@ -2800,6 +2849,544 @@ function movePath(index) {
     `Ready to move ${sourcePath}. Navigate to a destination folder and click Paste.`,
     "primary",
   );
+}
+
+/* Rename dialog */
+
+let renameTarget = null;
+let renameInFlight = false;
+
+function canRenameFile(file) {
+  return !!(file && file.allow_upload && file.allow_delete);
+}
+
+function setupRenameModal() {
+  const modalEl = document.getElementById("renameModal");
+  const form = document.getElementById("renameForm");
+  if (!modalEl || !form) return;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await submitRenameModal();
+  });
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    if (renameInFlight) return;
+    renameTarget = null;
+    setRenameError("");
+    resetRenameButtons();
+  });
+}
+
+function resetRenameButtons() {
+  const confirmBtn = document.getElementById("renameConfirmBtn");
+  const cancelBtn = document.getElementById("renameCancelBtn");
+  const closeBtn = document.querySelector("#renameModal .btn-close");
+  if (confirmBtn) {
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = "Rename";
+  }
+  if (cancelBtn) cancelBtn.disabled = false;
+  if (closeBtn) closeBtn.disabled = false;
+}
+
+function setRenameButtonsDisabled(disabled) {
+  const confirmBtn = document.getElementById("renameConfirmBtn");
+  const cancelBtn = document.getElementById("renameCancelBtn");
+  const closeBtn = document.querySelector("#renameModal .btn-close");
+  if (confirmBtn) {
+    confirmBtn.disabled = disabled;
+    confirmBtn.textContent = disabled ? "Renaming…" : "Rename";
+  }
+  if (cancelBtn) cancelBtn.disabled = disabled;
+  if (closeBtn) closeBtn.disabled = disabled;
+}
+
+function setRenameError(message) {
+  const el = document.getElementById("renameError");
+  if (!el) return;
+  el.textContent = message || "";
+  el.classList.toggle("hidden", !message);
+}
+
+function openRenameModal(index) {
+  const file = DATA && DATA.paths ? DATA.paths[index] : null;
+  if (!file || !canRenameFile(file)) return;
+  const modalEl = document.getElementById("renameModal");
+  const input = document.getElementById("renameInput");
+  if (!modalEl || !input || !window.bootstrap?.Modal) {
+    const name = prompt(`Rename ${file.name} to`, file.name);
+    if (name == null) return;
+    const message = validateRenameName(file.name, name);
+    if (message) {
+      alert(message);
+      return;
+    }
+    renamePath(index, name)
+      .then(() => location.reload())
+      .catch((err) => alert(renameErrorText(file.name, name, err)));
+    return;
+  }
+  renameTarget = index;
+  renameInFlight = false;
+  input.value = file.name;
+  setRenameError("");
+  resetRenameButtons();
+  const modal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+  modalEl.addEventListener(
+    "shown.bs.modal",
+    () => {
+      input.focus();
+      const ext = isDirectoryPathType(file.path_type) ? "" : extName(file.name);
+      if (ext) input.setSelectionRange(0, file.name.length - ext.length);
+      else input.select();
+    },
+    { once: true },
+  );
+  modal.show();
+}
+
+function closeRenameModal() {
+  const modalEl = document.getElementById("renameModal");
+  if (!modalEl) return;
+  const modal = window.bootstrap?.Modal?.getInstance(modalEl);
+  if (modal) modal.hide();
+}
+
+function validateRenameName(oldName, newName) {
+  if (!newName || !newName.trim()) return "Name cannot be empty.";
+  if (newName === "." || newName === "..") {
+    return "Name cannot be '.' or '..'.";
+  }
+  if (newName.includes("/") || newName.includes("\\")) {
+    return "Name cannot contain '/' or '\\'.";
+  }
+  if (newName === oldName) return "Enter a different name.";
+  return "";
+}
+
+async function renamePath(index, newName) {
+  const file = DATA && DATA.paths ? DATA.paths[index] : null;
+  if (!file) throw new Error("Item no longer exists");
+  await checkAuth();
+  const res = await fetch(newUrl(file.name), {
+    method: "MOVE",
+    headers: {
+      Destination: newUrl(newName),
+      Overwrite: "F",
+    },
+  });
+  await assertResOK(res);
+}
+
+function renameErrorText(oldName, newName, err) {
+  switch (err.code) {
+    case "destination-exists":
+      return `Cannot rename \`${oldName}\`: \`${newName}\` already exists.`;
+    case "readonly-descendant":
+      return `Cannot rename \`${oldName}\`: the directory contains read-only entries.`;
+    case "upload-disabled":
+      return `Cannot rename \`${oldName}\`: upload is disabled.`;
+    case "delete-disabled":
+      return `Cannot rename \`${oldName}\`: delete is disabled.`;
+    case "forbidden":
+      return `Cannot rename \`${oldName}\`: forbidden.`;
+    case "invalid-destination":
+      return `Cannot rename \`${oldName}\`: invalid name.`;
+    default:
+      return `Cannot rename \`${oldName}\`, ${err.message}`;
+  }
+}
+
+async function submitRenameModal() {
+  if (renameInFlight || renameTarget == null) return;
+  const file = DATA && DATA.paths ? DATA.paths[renameTarget] : null;
+  const input = document.getElementById("renameInput");
+  if (!file || !input) {
+    closeRenameModal();
+    return;
+  }
+  const newName = input.value;
+  const message = validateRenameName(file.name, newName);
+  if (message) {
+    setRenameError(message);
+    input.focus();
+    return;
+  }
+  renameInFlight = true;
+  setRenameError("");
+  setRenameButtonsDisabled(true);
+  try {
+    await renamePath(renameTarget, newName);
+    renameInFlight = false;
+    closeRenameModal();
+    location.reload();
+  } catch (err) {
+    renameInFlight = false;
+    setRenameButtonsDisabled(false);
+    setRenameError(renameErrorText(file.name, newName, err));
+    input.focus();
+  }
+}
+
+/* Bulk rename dialog */
+
+let bulkRenameEntries = [];
+let bulkRenameInFlight = false;
+
+function setupBulkRenameModal() {
+  const modalEl = document.getElementById("bulkRenameModal");
+  const form = document.getElementById("bulkRenameForm");
+  if (!modalEl || !form) return;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await submitBulkRenameModal();
+  });
+  form.querySelectorAll("input, select").forEach((el) => {
+    el.addEventListener("input", handleBulkRenameFieldChange);
+    el.addEventListener("change", handleBulkRenameFieldChange);
+  });
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    if (bulkRenameInFlight) return;
+    bulkRenameEntries = [];
+    setBulkRenameError("");
+    resetBulkRenameButtons();
+  });
+}
+
+function handleBulkRenameFieldChange() {
+  syncBulkRenameModeFields();
+  updateBulkRenamePreview();
+}
+
+function syncBulkRenameModeFields() {
+  const mode = document.getElementById("bulkRenameMode")?.value || "format";
+  const groups = [
+    ["replace", "bulkRenameReplaceFields"],
+    ["add", "bulkRenameAddFields"],
+    ["format", "bulkRenameFormatFields"],
+  ];
+  for (const [value, id] of groups) {
+    document.getElementById(id)?.classList.toggle("hidden", mode !== value);
+  }
+}
+
+function resetBulkRenameFields() {
+  const setValue = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.value = value;
+  };
+  setValue("bulkRenameMode", "format");
+  setValue("bulkRenameFind", "");
+  setValue("bulkRenameReplaceWith", "");
+  setValue("bulkRenameAddText", "");
+  setValue("bulkRenameAddPosition", "prefix");
+  setValue("bulkRenamePattern", "{name} {n}");
+  setValue("bulkRenameStart", "1");
+  setValue("bulkRenameDigits", "1");
+}
+
+function setBulkRenameError(message) {
+  const el = document.getElementById("bulkRenameError");
+  if (!el) return;
+  el.textContent = message || "";
+  el.classList.toggle("hidden", !message);
+}
+
+function resetBulkRenameButtons() {
+  const confirmBtn = document.getElementById("bulkRenameConfirmBtn");
+  const cancelBtn = document.getElementById("bulkRenameCancelBtn");
+  const closeBtn = document.querySelector("#bulkRenameModal .btn-close");
+  if (confirmBtn) confirmBtn.disabled = false;
+  if (cancelBtn) cancelBtn.disabled = false;
+  if (closeBtn) closeBtn.disabled = false;
+}
+
+function setBulkRenameButtonsDisabled(disabled) {
+  const confirmBtn = document.getElementById("bulkRenameConfirmBtn");
+  const cancelBtn = document.getElementById("bulkRenameCancelBtn");
+  const closeBtn = document.querySelector("#bulkRenameModal .btn-close");
+  if (confirmBtn) confirmBtn.disabled = disabled;
+  if (cancelBtn) cancelBtn.disabled = disabled;
+  if (closeBtn) closeBtn.disabled = disabled;
+}
+
+function closeBulkRenameModal() {
+  const modalEl = document.getElementById("bulkRenameModal");
+  if (!modalEl) return;
+  const modal = window.bootstrap?.Modal?.getInstance(modalEl);
+  if (modal) modal.hide();
+}
+
+function openBulkRenameModal() {
+  const entries = selectedEntries();
+  if (
+    entries.length < 2 ||
+    !entries.every(({ file }) => canRenameFile(file))
+  )
+    return;
+  const modalEl = document.getElementById("bulkRenameModal");
+  if (!modalEl || !window.bootstrap?.Modal) return;
+  bulkRenameEntries = entries;
+  bulkRenameInFlight = false;
+  const title = document.getElementById("bulkRenameModalLabel");
+  if (title) title.textContent = `Rename ${entries.length} items`;
+  resetBulkRenameFields();
+  syncBulkRenameModeFields();
+  resetBulkRenameButtons();
+  updateBulkRenamePreview();
+  const modal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+  modalEl.addEventListener(
+    "shown.bs.modal",
+    () => {
+      const mode = document.getElementById("bulkRenameMode")?.value;
+      const id =
+        mode === "replace"
+          ? "bulkRenameFind"
+          : mode === "add"
+            ? "bulkRenameAddText"
+            : "bulkRenamePattern";
+      const input = document.getElementById(id);
+      input?.focus();
+      input?.select?.();
+    },
+    { once: true },
+  );
+  modal.show();
+}
+
+function splitBulkRenameName(file) {
+  const name = file.name;
+  if (isDirectoryPathType(file.path_type)) {
+    return { stem: name, ext: "" };
+  }
+  const ext = extName(name);
+  return {
+    stem: ext ? name.slice(0, name.length - ext.length) : name,
+    ext,
+  };
+}
+
+function bulkRenameDateString() {
+  const now = new Date();
+  return `${now.getFullYear()}-${padZero(now.getMonth() + 1, 2)}-${padZero(now.getDate(), 2)}`;
+}
+
+function bulkRenameNameError(oldName, newName) {
+  if (!newName || !newName.trim()) {
+    return `\`${oldName}\` would have an empty name.`;
+  }
+  if (newName === "." || newName === "..") {
+    return `\`${oldName}\` cannot be renamed to \`${newName}\`.`;
+  }
+  if (newName.includes("/") || newName.includes("\\")) {
+    return `\`${oldName}\` would contain a path separator.`;
+  }
+  return "";
+}
+
+function computeBulkRenamePlan() {
+  const entries = bulkRenameEntries;
+  const mode = document.getElementById("bulkRenameMode")?.value || "format";
+  let start = 1;
+  let digits = 1;
+  let pattern = "";
+  let find = "";
+  let replaceWith = "";
+  let addText = "";
+  let addPosition = "prefix";
+  if (mode === "replace") {
+    find = document.getElementById("bulkRenameFind")?.value || "";
+    replaceWith = document.getElementById("bulkRenameReplaceWith")?.value || "";
+    if (!find) return { ok: false, error: "Enter text to find." };
+  } else if (mode === "add") {
+    addText = document.getElementById("bulkRenameAddText")?.value || "";
+    addPosition =
+      document.getElementById("bulkRenameAddPosition")?.value || "prefix";
+    if (!addText) return { ok: false, error: "Enter text to add." };
+  } else {
+    pattern = document.getElementById("bulkRenamePattern")?.value || "";
+    if (!pattern) return { ok: false, error: "Pattern cannot be empty." };
+    start = Number.parseInt(
+      document.getElementById("bulkRenameStart")?.value,
+      10,
+    );
+    digits = Number.parseInt(
+      document.getElementById("bulkRenameDigits")?.value,
+      10,
+    );
+    if (!Number.isInteger(start) || start < 0) {
+      return { ok: false, error: "Start number must be 0 or greater." };
+    }
+    if (!Number.isInteger(digits) || digits < 1 || digits > 6) {
+      return { ok: false, error: "Digits must be between 1 and 6." };
+    }
+  }
+  const date = bulkRenameDateString();
+  const entriesOut = [];
+  for (let i = 0; i < entries.length; i++) {
+    const { index, file } = entries[i];
+    const oldName = file.name;
+    const { stem, ext } = splitBulkRenameName(file);
+    let newName = oldName;
+    if (mode === "replace") {
+      newName = stem.split(find).join(replaceWith) + ext;
+    } else if (mode === "add") {
+      newName =
+        (addPosition === "prefix" ? addText + stem : stem + addText) + ext;
+    } else {
+      const tokens = {
+        name: stem,
+        n: String(start + i).padStart(digits, "0"),
+        ext,
+        date,
+      };
+      newName = pattern.replace(
+        /\{(name|n|ext|date)\}/g,
+        (_, key) => tokens[key],
+      );
+      if (!pattern.includes("{ext}") && ext) newName += ext;
+    }
+    const error = bulkRenameNameError(oldName, newName);
+    if (error) return { ok: false, error };
+    entriesOut.push({
+      index,
+      file,
+      oldName,
+      newName,
+      changed: newName !== oldName,
+    });
+  }
+  const changes = entriesOut.filter((entry) => entry.changed);
+  if (changes.length === 0) {
+    return { ok: false, error: "No names will change." };
+  }
+  const seen = new Map();
+  for (const change of changes) {
+    if (seen.has(change.newName)) {
+      return {
+        ok: false,
+        error: `\`${seen.get(change.newName)}\` and \`${change.oldName}\` would both become \`${change.newName}\`.`,
+      };
+    }
+    seen.set(change.newName, change.oldName);
+  }
+  const existing = new Set(
+    (DATA.paths || []).filter(Boolean).map((file) => file.name),
+  );
+  for (const change of changes) {
+    if (existing.has(change.newName)) {
+      return {
+        ok: false,
+        error: `\`${change.newName}\` already exists in this folder.`,
+      };
+    }
+  }
+  return { ok: true, plan: { entries: entriesOut, changes } };
+}
+
+function updateBulkRenamePreview() {
+  const preview = document.getElementById("bulkRenamePreview");
+  const confirmBtn = document.getElementById("bulkRenameConfirmBtn");
+  if (!preview || !confirmBtn) return;
+  if (bulkRenameEntries.length === 0) {
+    preview.innerHTML = "";
+    return;
+  }
+  const result = computeBulkRenamePlan();
+  if (!result.ok) {
+    setBulkRenameError(result.error);
+    preview.innerHTML = `<div class="bulk-rename-empty">No preview available.</div>`;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "Rename";
+    return;
+  }
+  setBulkRenameError("");
+  const { entries, changes } = result.plan;
+  const shown = entries.slice(0, 8);
+  const rows = shown
+    .map(
+      (entry) => `
+    <div class="bulk-rename-row${entry.changed ? "" : " unchanged"}">
+      <span class="old-name" title="${escapeHtml(entry.oldName)}">${escapeHtml(entry.oldName)}</span>
+      <span class="rename-arrow" aria-hidden="true">→</span>
+      <span class="new-name" title="${escapeHtml(entry.newName)}">${escapeHtml(entry.newName)}</span>
+    </div>`,
+    )
+    .join("");
+  const more =
+    entries.length > shown.length
+      ? `<div class="bulk-rename-more">…and ${entries.length - shown.length} more</div>`
+      : "";
+  const unchangedCount = entries.length - changes.length;
+  const unchanged =
+    unchangedCount > 0
+      ? `<div class="bulk-rename-more">${unchangedCount} unchanged item${unchangedCount === 1 ? "" : "s"} will be skipped.</div>`
+      : "";
+  preview.innerHTML = rows + more + unchanged;
+  confirmBtn.disabled = false;
+  confirmBtn.textContent = `Rename ${changes.length} item${changes.length === 1 ? "" : "s"}`;
+}
+
+async function submitBulkRenameModal() {
+  if (bulkRenameInFlight) return;
+  const result = computeBulkRenamePlan();
+  if (!result.ok) {
+    setBulkRenameError(result.error);
+    return;
+  }
+  const changes = result.plan.changes;
+  bulkRenameInFlight = true;
+  setBulkRenameError("");
+  setBulkRenameButtonsDisabled(true);
+  try {
+    await checkAuth();
+  } catch (err) {
+    bulkRenameInFlight = false;
+    setBulkRenameButtonsDisabled(false);
+    setBulkRenameError(`Cannot rename: ${err.message}`);
+    return;
+  }
+  let renamed = 0;
+  let failure = null;
+  for (const change of changes) {
+    try {
+      const res = await fetch(newUrl(change.oldName), {
+        method: "MOVE",
+        headers: {
+          Destination: newUrl(change.newName),
+          Overwrite: "F",
+        },
+      });
+      await assertResOK(res);
+      renamed++;
+    } catch (err) {
+      failure = { change, err };
+      break;
+    }
+  }
+  bulkRenameInFlight = false;
+  setBulkRenameButtonsDisabled(false);
+  if (failure) {
+    const message = renameErrorText(
+      failure.change.oldName,
+      failure.change.newName,
+      failure.err,
+    );
+    if (renamed > 0) {
+      alert(
+        `${message}\n${renamed} item${renamed === 1 ? "" : "s"} renamed before the failure.`,
+      );
+      closeBulkRenameModal();
+      setSelectionMode(false);
+      location.reload();
+    } else {
+      setBulkRenameError(message);
+    }
+    return;
+  }
+  closeBulkRenameModal();
+  setSelectionMode(false);
+  showToast(`Renamed ${renamed} item${renamed === 1 ? "" : "s"}`, "success");
+  setTimeout(() => location.reload(), 400);
 }
 
 /* Item info modal */
@@ -3928,20 +4515,33 @@ function renderTaskList() {
       const errorHtml = task.error
         ? `<div class="task-error mt-1">${escapeHtml(task.error)}</div>`
         : "";
+      const source = escapeHtml(task.source);
+      const destination = escapeHtml(task.destination);
+      const percentText = pct == null ? "—" : formatPercent(pct);
       return `
       <div class="task-card" data-task-id="${task.id}">
-        <div class="d-flex align-items-start gap-2">
+        <div class="task-card-head d-flex align-items-center gap-2">
           <span class="badge task-badge ${taskActionBadgeClass(task.action)} flex-shrink-0">${escapeHtml(task.action)}</span>
-          <div class="flex-grow-1 min-w-0">
-            <div class="task-route">${escapeHtml(task.source)} <span class="text-secondary">→</span> ${escapeHtml(task.destination)}</div>
-            <div class="task-meta mt-1">${escapeHtml(taskMetaText(task))}</div>
-          </div>
-          <span class="badge task-badge ${taskStatusBadgeClass(task.status)} flex-shrink-0">${escapeHtml(taskStatusLabel(task.status))}</span>
+          <span class="badge task-badge ${taskStatusBadgeClass(task.status)} flex-shrink-0 ms-auto">${escapeHtml(taskStatusLabel(task.status))}</span>
           ${cancelBtn}
         </div>
-        <div class="progress mt-2" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(width)}">
-          <div class="${progressClass}" style="width: ${width}%"></div>
+        <div class="task-route">
+          <div class="task-route-line" title="${source}">
+            <span class="task-route-label">From</span>
+            <span class="task-route-text">${source}</span>
+          </div>
+          <div class="task-route-line" title="${destination}">
+            <span class="task-route-label">To</span>
+            <span class="task-route-text">${destination}</span>
+          </div>
         </div>
+        <div class="task-progress-row">
+          <div class="progress" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(width)}" aria-valuetext="${percentText}">
+            <div class="${progressClass}" style="width: ${width}%"></div>
+          </div>
+          <span class="task-percent">${percentText}</span>
+        </div>
+        <div class="task-meta mt-1">${escapeHtml(taskMetaText(task))}</div>
         ${errorHtml}
       </div>`;
     })

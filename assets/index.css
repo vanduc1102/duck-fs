@@ -170,6 +170,50 @@ svg {
   user-select: all;
 }
 
+/* Severity palette for toolbar and bulk action buttons */
+.severity-secondary {
+  --severity-color: var(--bs-secondary);
+  --severity-rgb: var(--bs-secondary-rgb);
+}
+
+.severity-primary {
+  --severity-color: var(--bs-primary);
+  --severity-rgb: var(--bs-primary-rgb);
+}
+
+.severity-success {
+  --severity-color: var(--bs-success);
+  --severity-rgb: var(--bs-success-rgb);
+}
+
+.severity-warning {
+  --severity-color: var(--bs-orange);
+  --severity-rgb: var(--bs-warning-rgb);
+  --severity-hover-color: #000;
+}
+
+.severity-danger {
+  --severity-color: var(--bs-danger);
+  --severity-rgb: var(--bs-danger-rgb);
+}
+
+.btn.severity {
+  --bs-btn-color: var(--severity-color);
+  --bs-btn-border-color: var(--severity-color);
+  --bs-btn-hover-color: var(--severity-hover-color, #fff);
+  --bs-btn-hover-bg: var(--severity-color);
+  --bs-btn-hover-border-color: var(--severity-color);
+  --bs-btn-focus-shadow-rgb: var(--severity-rgb);
+  --bs-btn-active-color: var(--severity-hover-color, #fff);
+  --bs-btn-active-bg: var(--severity-color);
+  --bs-btn-active-border-color: var(--severity-color);
+  --bs-btn-active-shadow: inset 0 3px 5px rgba(0, 0, 0, 0.125);
+  --bs-btn-disabled-color: var(--severity-color);
+  --bs-btn-disabled-bg: transparent;
+  --bs-btn-disabled-border-color: var(--severity-color);
+  --bs-gradient: none;
+}
+
 .searchbar {
   display: flex;
   align-items: center;
@@ -915,31 +959,94 @@ body.has-status-bar .main {
   width: min(420px, 100vw);
 }
 
+.tasks-offcanvas .offcanvas-body {
+  overflow-x: hidden;
+}
+
 .task-card {
+  min-width: 0;
   padding: 0.65rem;
+  overflow: hidden;
   background-color: var(--bs-body-bg);
   border: 1px solid var(--bs-border-color);
   border-radius: 0.6rem;
 }
 
+.task-card-head {
+  min-width: 0;
+}
+
 .task-card .task-route {
-  overflow-wrap: anywhere;
-  font-size: 0.82rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
   font-weight: 500;
 }
 
+.task-card .task-route-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.task-card .task-route-label {
+  width: 2.2rem;
+  flex-shrink: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.task-card .task-route-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .task-card .task-meta {
+  min-width: 0;
   color: var(--bs-secondary-color);
   font-size: 0.74rem;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.task-card .progress {
+.task-card .task-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-top: 0.5rem;
+}
+
+.task-card .task-progress-row .progress {
+  flex: 1 1 auto;
+  min-width: 0;
   height: 0.4rem;
+  margin: 0;
   background-color: var(--bs-secondary-bg);
 }
 
+.task-card .task-percent {
+  min-width: 2.6rem;
+  flex-shrink: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .task-card .task-error {
+  min-width: 0;
+  max-width: 100%;
   color: var(--bs-danger);
   font-size: 0.75rem;
   overflow-wrap: anywhere;
@@ -979,6 +1086,62 @@ body.has-status-bar .main {
 
 .conflict-modal-dialog .modal-footer {
   padding: 0.65rem 1rem;
+}
+
+.bulk-rename-dialog {
+  max-width: min(560px, calc(100vw - 1rem));
+}
+
+.bulk-rename-preview {
+  max-height: 13rem;
+  overflow-y: auto;
+  background-color: var(--bs-tertiary-bg);
+  font-size: 0.8rem;
+}
+
+.bulk-rename-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.15rem 0;
+}
+
+.bulk-rename-row .old-name,
+.bulk-rename-row .new-name {
+  flex: 1 1 50%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-rename-row .old-name {
+  color: var(--bs-secondary-color);
+}
+
+.bulk-rename-row .new-name {
+  font-weight: 500;
+}
+
+.bulk-rename-row.unchanged .new-name {
+  color: var(--bs-secondary-color);
+  font-weight: 400;
+}
+
+.bulk-rename-row .rename-arrow {
+  color: var(--bs-secondary-color);
+  flex-shrink: 0;
+}
+
+.bulk-rename-more {
+  padding-top: 0.2rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+}
+
+.bulk-rename-empty {
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
 }
 
 #conflictSummary {

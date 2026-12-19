@@ -25,12 +25,12 @@
     <div class="container-fluid px-2 px-sm-3 py-2">
       <div class="d-flex align-items-center gap-2">
         <div class="nav-history d-flex align-items-center gap-1 flex-shrink-0">
-          <button type="button" class="nav-back btn btn-sm btn-outline-secondary" id="navBackBtn" title="Back" aria-label="Back" disabled>
+          <button type="button" class="nav-back btn btn-sm btn-outline-secondary severity severity-secondary" id="navBackBtn" title="Back" aria-label="Back" disabled>
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-left" viewBox="0 0 16 16" aria-hidden="true">
               <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8" />
             </svg>
           </button>
-          <button type="button" class="nav-forward btn btn-sm btn-outline-secondary" id="navForwardBtn" title="Forward" aria-label="Forward" disabled>
+          <button type="button" class="nav-forward btn btn-sm btn-outline-secondary severity severity-secondary" id="navForwardBtn" title="Forward" aria-label="Forward" disabled>
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-right" viewBox="0 0 16 16" aria-hidden="true">
               <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8" />
             </svg>
@@ -39,20 +39,20 @@
         <nav class="breadcrumb flex-grow-1 mb-0" aria-label="Breadcrumb"></nav>
         <div class="toolbox-right d-flex align-items-center gap-1 flex-shrink-0">
           <span class="app-version" id="appVersion" title="duck-fs version"></span>
-          <button type="button" class="login-btn hidden btn btn-sm btn-outline-secondary" title="Login" aria-label="Login">
+          <button type="button" class="login-btn hidden btn btn-sm btn-outline-secondary severity severity-secondary" title="Login" aria-label="Login">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-box-arrow-in-right" viewBox="0 0 16 16" aria-hidden="true">
               <path fill-rule="evenodd" d="M6 3.5a.5.5 0 0 1 .5-.5h8a.5.5 0 0 1 .5.5v9a.5.5 0 0 1-.5.5h-8a.5.5 0 0 1-.5-.5v-2a.5.5 0 0 0-1 0v2A1.5 1.5 0 0 0 6.5 14h8a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 14.5 2h-8A1.5 1.5 0 0 0 5 3.5v2a.5.5 0 0 0 1 0z" />
               <path fill-rule="evenodd" d="M11.854 8.354a.5.5 0 0 0 0-.708l-3-3a.5.5 0 1 0-.708.708L10.293 7.5H1.5a.5.5 0 0 0 0 1h8.793l-2.147 2.146a.5.5 0 0 0 .708.708z" />
             </svg>
           </button>
-          <button type="button" class="logout-btn hidden btn btn-sm btn-outline-secondary" title="Logout">
+          <button type="button" class="logout-btn hidden btn btn-sm btn-outline-secondary severity severity-secondary" title="Logout">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-box-arrow-right" viewBox="0 0 16 16" aria-hidden="true">
               <path fill-rule="evenodd" d="M10 12.5a.5.5 0 0 1-.5.5h-8a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5h8a.5.5 0 0 1 .5.5v2a.5.5 0 0 0 1 0v-2A1.5 1.5 0 0 0 9.5 2h-8A1.5 1.5 0 0 0 0 3.5v9A1.5 1.5 0 0 0 1.5 14h8a1.5 1.5 0 0 0 1.5-1.5v-2a.5.5 0 0 0-1 0z" />
               <path fill-rule="evenodd" d="M15.854 8.354a.5.5 0 0 0 0-.708l-3-3a.5.5 0 0 0-.708.708L14.293 7.5H5.5a.5.5 0 0 0 0 1h8.793l-2.147 2.146a.5.5 0 0 0 .708.708z" />
             </svg>
             <span class="user-name"></span>
           </button>
-          <button type="button" class="close-btn hidden btn btn-sm btn-outline-secondary" title="Close" aria-label="Close">
+          <button type="button" class="close-btn hidden btn btn-sm btn-outline-secondary severity severity-secondary" title="Close" aria-label="Close">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-x-lg" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z" />
             </svg>
@@ -68,25 +68,25 @@
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
         <div class="toolbox d-flex flex-wrap align-items-center gap-1">
-          <a href="" class="control download hidden btn btn-sm btn-outline-success" title="Download file" download="" aria-label="Download">
+          <a href="" class="control download hidden btn btn-sm btn-outline-success severity severity-success" title="Download file" download="" aria-label="Download">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-download" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5" />
               <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z" />
             </svg>
           </a>
-          <button type="button" class="control move-file hidden btn btn-sm btn-outline-warning" title="Move & Rename" aria-label="Move and rename">
+          <button type="button" class="control move-file hidden btn btn-sm btn-outline-warning severity severity-warning" title="Move & Rename" aria-label="Move and rename">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-scissors" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3.5 3.5c-.614-.884-.074-1.962.858-2.5L8 7.226 11.642 1c.932.538 1.472 1.616.858 2.5L8.81 8.61l1.556 2.661a2.5 2.5 0 1 1-.794.637L8 9.73l-1.572 2.177a2.5 2.5 0 1 1-.794-.637L7.19 8.61zm2.5 10a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0m7 0a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0" />
             </svg>
           </button>
-          <button type="button" class="control delete-file hidden btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete">
+          <button type="button" class="control delete-file hidden btn btn-sm btn-outline-danger severity severity-danger" title="Delete" aria-label="Delete">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-trash" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
               <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
             </svg>
           </button>
           <div class="control upload-file hidden">
-            <label for="file" class="btn btn-sm btn-outline-primary mb-0" title="Upload files/folders" aria-label="Upload">
+            <label for="file" class="btn btn-sm btn-outline-success severity severity-success mb-0" title="Upload files/folders" aria-label="Upload">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-upload" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5" />
                 <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708z" />
@@ -94,30 +94,30 @@
             </label>
             <input type="file" id="file" title="Upload files/folders" name="file" multiple>
           </div>
-          <button type="button" class="control new-folder hidden btn btn-sm btn-outline-primary" title="New folder" aria-label="New folder">
+          <button type="button" class="control new-folder hidden btn btn-sm btn-outline-success severity severity-success" title="New folder" aria-label="New folder">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-folder-plus" viewBox="0 0 16 16" aria-hidden="true">
               <path d="m.5 3 .04.87a2 2 0 0 0-.342 1.311l.637 7A2 2 0 0 0 2.826 14H9v-1H2.826a1 1 0 0 1-.995-.91l-.637-7A1 1 0 0 1 2.19 4h11.62a1 1 0 0 1 .996 1.09L14.54 8h1.005l.256-2.819A2 2 0 0 0 13.81 3H9.828a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 6.172 1H2.5a2 2 0 0 0-2 2m5.672-1a1 1 0 0 1 .707.293L7.586 3H2.19q-.362.002-.683.12L1.5 2.98a1 1 0 0 1 1-.98z" />
               <path d="M13.5 9a.5.5 0 0 1 .5.5V11h1.5a.5.5 0 1 1 0 1H14v1.5a.5.5 0 1 1-1 0V12h-1.5a.5.5 0 0 1 0-1H13V9.5a.5.5 0 0 1 .5-.5" />
             </svg>
           </button>
-          <button type="button" class="control new-file hidden btn btn-sm btn-outline-primary" title="New File" aria-label="New file">
+          <button type="button" class="control new-file hidden btn btn-sm btn-outline-success severity severity-success" title="New File" aria-label="New file">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-file-earmark-plus" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 6.5a.5.5 0 0 1 .5.5v1.5H10a.5.5 0 0 1 0 1H8.5V11a.5.5 0 0 1-1 0V9.5H6a.5.5 0 0 1 0-1h1.5V7a.5.5 0 0 1 .5-.5" />
               <path d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5zm-3 0A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5z" />
             </svg>
           </button>
-          <button type="button" class="control cleanup-temp hidden btn btn-sm btn-outline-danger" title="Clean up temporary files" aria-label="Clean up temporary files">
+          <button type="button" class="control cleanup-temp hidden btn btn-sm btn-outline-danger severity severity-danger" title="Clean up temporary files" aria-label="Clean up temporary files">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-eraser" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8.086 2.207a2 2 0 0 1 2.828 0l3.879 3.879a2 2 0 0 1 0 2.828l-5.5 5.5A2 2 0 0 1 7.879 15H5.12a2 2 0 0 1-1.414-.586l-2.5-2.5a2 2 0 0 1 0-2.828zm2.121.707a1 1 0 0 0-1.414 0L4.16 7.547l5.293 5.293 4.633-4.633a1 1 0 0 0 0-1.414zM8.391 13.125 7.547 12.28l-3.293 3.294a.5.5 0 0 1-.708-.708L6.84 11.573l-.845-.844L4.16 12.562a1 1 0 0 0 0 1.415l2.5 2.5a1 1 0 0 0 .707.293h2.758a1 1 0 0 0 .707-.293z" />
             </svg>
           </button>
-          <button type="button" class="control paste hidden btn btn-sm btn-outline-primary" title="Paste" aria-label="Paste" disabled>
+          <button type="button" class="control paste hidden btn btn-sm btn-outline-primary severity severity-primary" title="Paste" aria-label="Paste" disabled>
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-clipboard" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1z" />
               <path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0z" />
             </svg>
           </button>
-          <button type="button" class="control select-toggle hidden btn btn-sm btn-outline-primary" title="Select items" aria-label="Select items" aria-pressed="false">
+          <button type="button" class="control select-toggle hidden btn btn-sm btn-outline-secondary severity severity-secondary" title="Select items" aria-label="Select items" aria-pressed="false">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-check2-square" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3 14.5A1.5 1.5 0 0 1 1.5 13V3A1.5 1.5 0 0 1 3 1.5h8a.5.5 0 0 1 0 1H3a.5.5 0 0 0-.5.5v10a.5.5 0 0 0 .5.5h10a.5.5 0 0 0 .5-.5V8a.5.5 0 0 1 1 0v5a1.5 1.5 0 0 1-1.5 1.5z" />
               <path d="m8.354 10.354 7-7a.5.5 0 0 0-.708-.708L8 9.293 5.354 6.646a.5.5 0 1 0-.708.708l3 3a.5.5 0 0 0 .708 0" />
@@ -166,26 +166,32 @@
         </div>
         <span class="selection-count text-secondary small" id="selectionCount" aria-live="polite">0 selected</span>
         <div class="selection-actions d-flex flex-wrap align-items-center gap-1 ms-auto">
-          <button type="button" class="btn btn-sm btn-outline-primary bulk-action-btn" data-selection-action="copy" title="Copy selected" aria-label="Copy selected" disabled>
+          <button type="button" class="btn btn-sm btn-outline-primary severity severity-primary bulk-action-btn" data-selection-action="copy" title="Copy selected" aria-label="Copy selected" disabled>
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-copy" viewBox="0 0 16 16" aria-hidden="true">
               <path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z" />
             </svg>
             <span class="d-none d-sm-inline">Copy</span>
           </button>
-          <button type="button" class="btn btn-sm btn-outline-warning bulk-action-btn" data-selection-action="move" title="Move selected" aria-label="Move selected" disabled>
+          <button type="button" class="btn btn-sm btn-outline-warning severity severity-warning bulk-action-btn" data-selection-action="move" title="Move selected" aria-label="Move selected" disabled>
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-scissors" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3.5 3.5c-.614-.884-.074-1.962.858-2.5L8 7.226 11.642 1c.932.538 1.472 1.616.858 2.5L8.81 8.61l1.556 2.661a2.5 2.5 0 1 1-.794.637L8 9.73l-1.572 2.177a2.5 2.5 0 1 1-.794-.637L7.19 8.61zm2.5 10a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0m7 0a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0" />
             </svg>
             <span class="d-none d-sm-inline">Move</span>
           </button>
-          <button type="button" class="btn btn-sm btn-outline-danger bulk-action-btn" data-selection-action="delete" title="Delete selected" aria-label="Delete selected" disabled>
+          <button type="button" class="btn btn-sm btn-outline-primary severity severity-primary bulk-action-btn" data-selection-action="rename" title="Rename selected" aria-label="Rename selected" disabled>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-pencil" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325" />
+            </svg>
+            <span class="d-none d-sm-inline">Rename</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-danger severity severity-danger bulk-action-btn" data-selection-action="delete" title="Delete selected" aria-label="Delete selected" disabled>
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-trash" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
               <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
             </svg>
             <span class="d-none d-sm-inline">Delete</span>
           </button>
-          <button type="button" class="btn btn-sm btn-outline-secondary" id="selectionDoneBtn" title="Exit selection mode">Done</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary severity severity-secondary" id="selectionDoneBtn" title="Exit selection mode">Done</button>
         </div>
       </div>
       <div class="empty-folder alert alert-secondary hidden text-center" role="status"></div>
@@ -366,6 +372,102 @@
           <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" id="infoCloseBtn">Close</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="renameModal" tabindex="-1" aria-labelledby="renameModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="renameForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="renameModalLabel">Rename</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
+        </div>
+        <div class="modal-body">
+          <label for="renameInput" class="form-label small text-secondary">New name</label>
+          <input type="text" class="form-control" id="renameInput" autocomplete="off" spellcheck="false" aria-describedby="renameError">
+          <div class="text-danger small mt-2 hidden" id="renameError" role="alert"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" id="renameCancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary" id="renameConfirmBtn">Rename</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal fade" id="bulkRenameModal" tabindex="-1" aria-labelledby="bulkRenameModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable bulk-rename-dialog">
+      <form class="modal-content" id="bulkRenameForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="bulkRenameModalLabel">Rename items</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label small text-secondary" for="bulkRenameMode">Mode</label>
+            <select class="form-select form-select-sm" id="bulkRenameMode">
+              <option value="replace">Replace Text</option>
+              <option value="add">Add Text</option>
+              <option value="format">Format</option>
+            </select>
+          </div>
+          <div id="bulkRenameReplaceFields">
+            <div class="row g-2">
+              <div class="col-sm-6">
+                <label class="form-label small text-secondary" for="bulkRenameFind">Find</label>
+                <input type="text" class="form-control form-control-sm" id="bulkRenameFind" autocomplete="off">
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small text-secondary" for="bulkRenameReplaceWith">Replace with</label>
+                <input type="text" class="form-control form-control-sm" id="bulkRenameReplaceWith" autocomplete="off">
+              </div>
+            </div>
+            <div class="form-text">Replaces all occurrences in the name. File extensions stay unchanged.</div>
+          </div>
+          <div id="bulkRenameAddFields" class="hidden">
+            <div class="row g-2">
+              <div class="col-sm-7">
+                <label class="form-label small text-secondary" for="bulkRenameAddText">Text</label>
+                <input type="text" class="form-control form-control-sm" id="bulkRenameAddText" autocomplete="off">
+              </div>
+              <div class="col-sm-5">
+                <label class="form-label small text-secondary" for="bulkRenameAddPosition">Position</label>
+                <select class="form-select form-select-sm" id="bulkRenameAddPosition">
+                  <option value="prefix">Beginning</option>
+                  <option value="suffix">End</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-text">Adds text at the beginning or end of the name. File extensions stay unchanged.</div>
+          </div>
+          <div id="bulkRenameFormatFields" class="hidden">
+            <div class="mb-2">
+              <label class="form-label small text-secondary" for="bulkRenamePattern">Pattern</label>
+              <input type="text" class="form-control form-control-sm font-monospace" id="bulkRenamePattern" value="{name} {n}" autocomplete="off">
+              <div class="form-text">Tokens: <code>{name}</code> original name, <code>{n}</code> counter, <code>{ext}</code> extension, <code>{date}</code> YYYY-MM-DD.</div>
+            </div>
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="form-label small text-secondary" for="bulkRenameStart">Start numbers at</label>
+                <input type="number" class="form-control form-control-sm" id="bulkRenameStart" min="0" max="999999" value="1">
+              </div>
+              <div class="col-6">
+                <label class="form-label small text-secondary" for="bulkRenameDigits">Digits</label>
+                <input type="number" class="form-control form-control-sm" id="bulkRenameDigits" min="1" max="6" value="1">
+              </div>
+            </div>
+          </div>
+          <div class="mt-3">
+            <div class="small text-secondary mb-1">Preview</div>
+            <div class="bulk-rename-preview border rounded p-2" id="bulkRenamePreview"></div>
+          </div>
+          <div class="text-danger small mt-2 hidden" id="bulkRenameError" role="alert"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" id="bulkRenameCancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary" id="bulkRenameConfirmBtn">Rename</button>
+        </div>
+      </form>
     </div>
   </div>
 

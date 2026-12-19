@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.8] - 2026-12-20
+
+### Features
+
+- Added **New folder** to the item and multi-select context menus, with permission-aware disabled states.
+- Added **New folder with selected items…** to the multi-select context menu to create a folder and move all selected items into it, with name validation and move failure reporting.
+
 ## [1.0.7] - 2026-12-19
 
 ### Features

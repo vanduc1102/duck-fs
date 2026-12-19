@@ -1360,6 +1360,9 @@ function runContextMenuAction(action, target) {
     case "new-folder":
       promptNewFolder();
       break;
+    case "new-folder-selection":
+      promptNewFolderWithSelection();
+      break;
     case "new-file":
       promptNewFile();
       break;
@@ -1467,6 +1470,7 @@ function itemContextMenuHtml(index) {
   const canMove = !!file.allow_upload && !!file.allow_delete;
   const canDelete = !!file.allow_delete;
   const canEdit = !isDir && canMove;
+  const canWrite = !!DATA.allow_upload;
   const parts = [contextMenuHeader(file.name)];
   parts.push(
     contextMenuItem(
@@ -1495,6 +1499,15 @@ function itemContextMenuHtml(index) {
       title: canMove
         ? `Rename ${file.name}`
         : `Cannot rename: ${deniedReason(file, "rename")}`,
+    }),
+  );
+  parts.push(contextMenuSeparator());
+  parts.push(
+    contextMenuItem("new-folder", ICONS.newFolder, "New folder", {
+      disabled: !canWrite,
+      title: canWrite
+        ? "Create a new folder in this folder"
+        : "New folder is unavailable in this folder",
     }),
   );
   parts.push(contextMenuSeparator());
@@ -1537,6 +1550,8 @@ function selectionContextMenuHtml(index) {
   );
   const canRename = entries.every(({ file }) => canRenameFile(file));
   const canDelete = entries.every(({ file }) => file.allow_delete);
+  const canWrite = !!DATA.allow_upload;
+  const canGroupIntoFolder = canWrite && canMove;
   const total = DATA.paths ? DATA.paths.filter((file) => !!file).length : 0;
   const allSelected = total > 0 && entries.length === total;
   const parts = [contextMenuHeader(`${entries.length} selected`)];
@@ -1578,6 +1593,32 @@ function selectionContextMenuHtml(index) {
         ? `Delete ${entries.length} selected item${entries.length === 1 ? "" : "s"}`
         : "Cannot delete: some selected items are read-only",
       danger: true,
+    }),
+  );
+  parts.push(contextMenuSeparator());
+  parts.push(
+    contextMenuItem("new-folder", ICONS.newFolder, "New folder", {
+      disabled: !canWrite,
+      title: canWrite
+        ? "Create a new folder in this folder"
+        : "New folder is unavailable in this folder",
+    }),
+  );
+  const groupLabel =
+    entries.length === 1
+      ? "New folder with selected item…"
+      : "New folder with selected items…";
+  let groupTitle = `Create a new folder and move ${entries.length} selected item${entries.length === 1 ? "" : "s"} into it`;
+  if (!canWrite) {
+    groupTitle = "New folder is unavailable in this folder";
+  } else if (!canMove) {
+    groupTitle =
+      "Cannot move selected items into a new folder: some selected items are read-only";
+  }
+  parts.push(
+    contextMenuItem("new-folder-selection", ICONS.newFolder, groupLabel, {
+      disabled: !canGroupIntoFolder,
+      title: groupTitle,
     }),
   );
   parts.push(contextMenuSeparator());
@@ -2493,6 +2534,29 @@ function promptNewFolder() {
   if (!DATA || !DATA.allow_upload) return;
   const name = prompt("Enter folder name");
   if (name) createFolder(name);
+}
+
+function promptNewFolderWithSelection() {
+  if (!DATA || !DATA.allow_upload) return;
+  const entries = selectedEntries();
+  if (
+    entries.length === 0 ||
+    !entries.every(({ file }) => file.allow_upload && file.allow_delete)
+  )
+    return;
+  const name = prompt("Enter folder name");
+  if (!name) return;
+  if (
+    !name.trim() ||
+    name === "." ||
+    name === ".." ||
+    name.includes("/") ||
+    name.includes("\\")
+  ) {
+    alert(`Cannot create folder \`${name}\`: invalid folder name`);
+    return;
+  }
+  createFolderWithSelection(name, entries);
 }
 
 function setupNewFile() {
@@ -4079,14 +4143,67 @@ async function createFolder(name) {
     await assertResOK(res);
     location.href = url;
   } catch (err) {
-    if (err.code === "already-exists") {
-      alert(`Cannot create folder \`${name}\`: it already exists`);
-    } else if (err.code === "upload-disabled") {
-      alert(`Cannot create folder \`${name}\`: upload is disabled`);
-    } else {
-      alert(`Cannot create folder \`${name}\`, ${err.message}`);
+    alert(createFolderErrorText(name, err));
+  }
+}
+
+function createFolderErrorText(name, err) {
+  if (err.code === "already-exists") {
+    return `Cannot create folder \`${name}\`: it already exists`;
+  }
+  if (err.code === "upload-disabled") {
+    return `Cannot create folder \`${name}\`: upload is disabled`;
+  }
+  return `Cannot create folder \`${name}\`, ${err.message}`;
+}
+
+async function createFolderWithSelection(name, entries) {
+  const folderUrl = newUrl(name);
+  try {
+    await checkAuth();
+    const res = await fetch(folderUrl, {
+      method: "MKCOL",
+    });
+    await assertResOK(res);
+  } catch (err) {
+    alert(createFolderErrorText(name, err));
+    return;
+  }
+  let moved = 0;
+  const failures = [];
+  for (const { file } of entries) {
+    try {
+      const res = await fetch(newUrl(file.name), {
+        method: "MOVE",
+        headers: {
+          Destination: newUrl(`${name}/${file.name}`),
+          Overwrite: "F",
+        },
+      });
+      await assertResOK(res);
+      moved++;
+    } catch (err) {
+      failures.push({ file, err });
     }
   }
+  setSelectionMode(false);
+  if (failures.length > 0) {
+    alert(
+      failures
+        .map(
+          ({ file, err }) =>
+            `Cannot move \`${file.name}\` into \`${name}\`, ${err.message}`,
+        )
+        .join("\n"),
+    );
+  }
+  if (moved > 0) {
+    showToast(
+      `Created \`${name}\` with ${moved} item${moved === 1 ? "" : "s"}`,
+      "success",
+    );
+  }
+  setTimeout(() => location.reload(), moved > 0 ? 400 : 0);
 }
 
 async function createFile(name) {

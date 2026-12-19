@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.5] - 2026-12-19
+
+### Features
+
+- Added the app version to the topbar.
+
+### Bug Fixes
+
+- Fixed moving a folder onto an existing folder: the tree is now merged entry by entry, so conflict policies (for example "overwrite if size differs") apply recursively to each item instead of to the whole folder, and skipped items stay in the source.
+- Fixed the multi-select bar sliding underneath the sticky topbar on long lists: it now sticks directly below the topbar while scrolling.
+
+### Changes
+
+- Fixed a flaky CI failure where a test server failed to bind its port because the port had been assigned to another test's client connection from the OS ephemeral range; test ports are now picked below the ephemeral ranges.
+
 ## [1.0.4] - 2026-12-19
 
 ### Features

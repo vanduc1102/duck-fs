@@ -8,8 +8,8 @@ Usage: bump-version.sh <version> [--date YYYY-MM-DD]
 Update the project version everywhere before creating a release tag.
 
 Examples:
-  scripts/bump-version.sh 1.0.1
-  scripts/bump-version.sh v1.0.1 --date 2026-12-18
+  scripts/bump-version.sh 1.0.3
+  scripts/bump-version.sh v1.0.3 --date 2026-12-19
 
 Files updated:
   - Cargo.toml
@@ -18,6 +18,7 @@ Files updated:
   - README.md
   - docs/linux-install.md
   - scripts/install-linux.sh
+  - docs/releasing.md
   - .github/workflows/release.yaml (description example)
 EOF
 }
@@ -73,7 +74,7 @@ TAG="v${VERSION}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-for file in Cargo.toml Cargo.lock CHANGELOG.md README.md docs/linux-install.md scripts/install-linux.sh .github/workflows/release.yaml; do
+for file in Cargo.toml Cargo.lock CHANGELOG.md README.md docs/linux-install.md docs/releasing.md scripts/install-linux.sh .github/workflows/release.yaml; do
   [[ -f "$file" ]] || die "missing expected file: $file"
 done
 
@@ -144,7 +145,7 @@ if ! grep -q "^## \[${VERSION}\]" CHANGELOG.md; then
 fi
 
 # Keep user-facing version examples in sync with the new release tag.
-for file in README.md docs/linux-install.md scripts/install-linux.sh .github/workflows/release.yaml; do
+for file in README.md docs/linux-install.md docs/releasing.md scripts/install-linux.sh .github/workflows/release.yaml; do
   awk -v new="$TAG" '{ gsub(/v[0-9]+\.[0-9]+\.[0-9]+/, new); print }' "$file" > "$TMP_FILE"
   if ! cmp -s "$file" "$TMP_FILE"; then
     cat "$TMP_FILE" > "$file"

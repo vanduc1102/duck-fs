@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.3] - 2026-12-19
+
+### Changes
+
+- Added Linux systemd instructions for serving a mounted shared/network folder.
+- Documented remote mount dependencies, `ReadWritePaths`/`ReadOnlyPaths`, and share user/group permissions.
+
 ## [1.0.2] - 2026-12-19
 
 ### Changes

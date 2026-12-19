@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.9] - 2026-12-20
+
+### Bug Fixes
+
+- Fixed the folder background context menu not opening when right-clicking empty space outside of file/folder rows or cards.
+
 ## [1.0.8] - 2026-12-20
 
 ### Features

@@ -244,6 +244,74 @@ sudo systemctl disable duck-fs   # disable at boot
 
 To update the binary, reinstall it with the installer or `cargo install`, then run `sudo systemctl restart duck-fs`.
 
+### Serving a mounted shared folder
+
+If duck-fs should serve a shared folder mounted at, for example, `/mnt/shared`, update the config and unit file to use that mount point:
+
+1. Set `serve-path: /mnt/shared` in `/etc/duck-fs/config.yaml`.
+2. Make sure the share is mounted at boot with `_netdev` in `/etc/fstab`. For example:
+
+```text
+# SMB/CIFS
+//server/share /mnt/shared cifs credentials=/etc/duck-fs/smb.credentials,uid=duck-fs,gid=duck-fs,file_mode=0660,dir_mode=0770,_netdev,nofail 0 0
+
+# NFS
+server:/export/share /mnt/shared nfs4 _netdev,nofail 0 0
+```
+
+Keep `/etc/duck-fs/smb.credentials` owned by root with mode `0600`. Prefer mounting under `/mnt` or `/srv`; `ProtectHome=true` blocks paths under `/home`, `/root`, and `/run/user`.
+
+3. Update the systemd unit so it waits for the mount and allows writes to that path:
+
+```ini
+[Unit]
+Description=duck-fs file server
+After=network-online.target remote-fs.target
+Wants=network-online.target remote-fs.target
+RequiresMountsFor=/mnt/shared
+
+[Service]
+Type=simple
+User=duck-fs
+Group=duck-fs
+WorkingDirectory=/mnt/shared
+ExecStart=/usr/local/bin/duck-fs --config /etc/duck-fs/config.yaml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/mnt/shared
+# Optional: grant access through a local supplementary group.
+# SupplementaryGroups=shared
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`ReadWritePaths` must contain the actual share mount point; under `ProtectSystem=strict`, duck-fs cannot write anywhere else. If the share should be read-only, use `ReadOnlyPaths=/mnt/shared` instead and disable uploads/deletes in the config.
+
+4. Grant the `duck-fs` user access to the share. On a local filesystem or SMB/CIFS mount this can be done with the `uid=`/`gid=` mount options above. For a group-based share, add the service user to the group and make sure the share is readable/writable by that group:
+
+```sh
+sudo usermod -aG shared duck-fs
+sudo chgrp shared /mnt/shared
+sudo chmod 2775 /mnt/shared
+```
+
+For NFS, UID/GID mapping must also allow `duck-fs` to access the exported files (matching UID/GID or server-side identity mapping).
+
+5. Verify the mount before starting the service, then restart it:
+
+```sh
+findmnt /mnt/shared
+sudo systemctl daemon-reload
+sudo systemctl restart duck-fs
+```
+
+`RequiresMountsFor=/mnt/shared` makes systemd wait for the mount and bind the service to it, avoiding the service serving an empty directory before the network share is mounted.
+
 ## Update / reinstall
 
 ```sh

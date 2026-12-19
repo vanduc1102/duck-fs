@@ -3,6 +3,9 @@ Description=duck-fs file server
 Documentation=https://github.com/vanduc1102/duck-fs
 After=network-online.target
 Wants=network-online.target
+# For a mounted network share, add remote-fs.target and a mount dependency, e.g.:
+# After=remote-fs.target
+# RequiresMountsFor=/mnt/shared
 
 [Service]
 Type=simple
@@ -16,7 +19,9 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-# Must include every directory duck-fs needs to write to.
+# Optional: grant access through a local supplementary group.
+# SupplementaryGroups=shared
+# Must include every directory duck-fs needs to write to (including share mount points).
 ReadWritePaths=/srv/duck-fs
 
 [Install]

@@ -401,6 +401,22 @@ impl TaskManager {
                 .with_context(|| format!("failed to create {}", parent.display()))?;
         }
 
+        // Moving a directory onto an existing directory merges entry by
+        // entry (like copy): each entry is checked against the conflict
+        // policy, moved entries leave the source, and skipped entries stay.
+        // Deciding the whole tree at the top level (or renaming it onto the
+        // existing directory) would skip it wholesale or fail.
+        if task.action == TaskAction::Move
+            && is_dir
+            && dest_meta.as_ref().is_some_and(|meta| meta.is_dir())
+        {
+            task.set_running(Some("internal"));
+            let (bytes, files) = compute_totals(&src).await.unwrap_or_default();
+            task.set_totals(bytes, files);
+            move_entry(task, &src, &dst).await?;
+            return Ok(());
+        }
+
         if task.action == TaskAction::Move {
             if let Some(dest_meta) = dest_meta.as_ref() {
                 if !conflict_allows_overwrite(task, &meta, dest_meta) {
@@ -646,6 +662,8 @@ async fn compute_totals(src: &Path) -> Result<(u64, u64)> {
 }
 
 type CopyFuture<'a> = Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>;
+/// `true` when the source entry was fully moved and no longer exists.
+type MoveFuture<'a> = Pin<Box<dyn std::future::Future<Output = Result<bool>> + Send + 'a>>;
 
 fn copy_entry<'a>(task: &'a Task, src: &'a Path, dst: &'a Path) -> CopyFuture<'a> {
     Box::pin(async move {
@@ -737,6 +755,88 @@ fn copy_dir<'a>(task: &'a Task, src: &'a Path, dst: &'a Path) -> CopyFuture<'a> 
             copy_entry(task, &entry.path(), &dst.join(entry.file_name())).await?;
         }
         Ok(())
+    })
+}
+
+/// Move one entry onto `dst`, recursing into directories that already exist
+/// on both sides so the conflict policy is applied per entry instead of to
+/// the whole subtree. Returns `true` when nothing of the source entry
+/// remains (moved or merged away), `false` when it was skipped and stays.
+fn move_entry<'a>(task: &'a Task, src: &'a Path, dst: &'a Path) -> MoveFuture<'a> {
+    Box::pin(async move {
+        if task.is_canceled() {
+            return Err(canceled());
+        }
+        let meta = tokio::fs::symlink_metadata(src).await?;
+        if meta.is_dir() {
+            if let Ok(dest_meta) = tokio::fs::symlink_metadata(dst).await {
+                if !dest_meta.is_dir() {
+                    if task.conflict == ConflictPolicy::Overwrite {
+                        return Err(anyhow!("destination is not a directory"));
+                    }
+                    task.add_skipped(1, 0);
+                    return Ok(false);
+                }
+            }
+            tokio::fs::create_dir_all(dst).await?;
+            // Collect first: entries move out of `src` (and emptied
+            // subdirectories are removed) while iterating.
+            let mut paths = Vec::new();
+            {
+                let mut entries = tokio::fs::read_dir(src).await?;
+                while let Some(entry) = entries.next_entry().await? {
+                    paths.push(entry.path());
+                }
+            }
+            let mut remaining = false;
+            for path in paths {
+                if task.is_canceled() {
+                    return Err(canceled());
+                }
+                let Some(file_name) = path.file_name() else {
+                    continue;
+                };
+                if !move_entry(task, &path, &dst.join(file_name)).await? {
+                    remaining = true;
+                }
+            }
+            if remaining {
+                return Ok(false);
+            }
+            tokio::fs::remove_dir(src).await?;
+            Ok(true)
+        } else {
+            if let Ok(dest_meta) = tokio::fs::symlink_metadata(dst).await {
+                if dest_meta.is_dir() {
+                    if task.conflict == ConflictPolicy::Overwrite {
+                        return Err(anyhow!("destination is a directory"));
+                    }
+                    task.add_skipped(1, copied_entry_bytes(&meta));
+                    return Ok(false);
+                }
+                if !conflict_allows_overwrite(task, &meta, &dest_meta) {
+                    task.add_skipped(1, copied_entry_bytes(&meta));
+                    return Ok(false);
+                }
+            }
+            match tokio::fs::rename(src, dst).await {
+                Ok(()) => {
+                    task.add_bytes(copied_entry_bytes(&meta));
+                    task.add_files(1);
+                    Ok(true)
+                }
+                Err(err) if is_cross_device(&err) => {
+                    if meta.is_symlink() {
+                        copy_symlink(task, src, dst).await?;
+                    } else {
+                        copy_file(task, src, dst).await?;
+                    }
+                    tokio::fs::remove_file(src).await?;
+                    Ok(true)
+                }
+                Err(err) => Err(err.into()),
+            }
+        }
     })
 }
 

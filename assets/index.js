@@ -14,6 +14,7 @@
  * @typedef {object} DATA
  * @property {string} href
  * @property {string} uri_prefix
+ * @property {string} version
  * @property {"Index" | "Edit" | "View"} kind
  * @property {PathItem[]} paths
  * @property {boolean} allow_upload
@@ -423,6 +424,7 @@ async function ready() {
   window.addEventListener("beforeunload", beforeUnloadHandler);
 
   addBreadcrumb(DATA.href, DATA.uri_prefix);
+  setupVersion();
 
   if (DATA.kind === "Index") {
     document.title = `Index of ${DATA.href} - duck-fs`;
@@ -442,6 +444,13 @@ async function ready() {
   }
 
   startTaskPolling();
+}
+
+function setupVersion() {
+  const el = document.getElementById("appVersion");
+  if (!el || !DATA.version) return;
+  el.textContent = `v${DATA.version}`;
+  el.title = `duck-fs v${DATA.version}`;
 }
 
 function setupThemeWatcher() {
@@ -739,7 +748,31 @@ function setupPaste() {
 
 /* Multiple selection mode */
 
+/**
+ * Mirror the sticky header's height into `--duck-fs-head-height` so the
+ * selection bar can stick to its bottom edge while scrolling a long list.
+ * The header height varies (it wraps on narrow screens and grows as
+ * controls appear), so track it with a ResizeObserver.
+ */
+function setupStickySelectionBar() {
+  const head = document.querySelector(".head");
+  if (!head) return;
+  const syncHeadHeight = () => {
+    document.documentElement.style.setProperty(
+      "--duck-fs-head-height",
+      `${head.offsetHeight}px`,
+    );
+  };
+  syncHeadHeight();
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(syncHeadHeight).observe(head);
+  } else {
+    window.addEventListener("resize", syncHeadHeight);
+  }
+}
+
 function setupSelectionMode() {
+  setupStickySelectionBar();
   $selectToggle = document.querySelector(".select-toggle");
   $selectionBar = document.getElementById("selectionBar");
   $selectAllCheckbox = document.getElementById("selectAllCheckbox");

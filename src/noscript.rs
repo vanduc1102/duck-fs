@@ -48,6 +48,10 @@ pub fn generate_noscript_html(data: &IndexData) -> Result<String> {
 
     html.push_str("  </tbody>\n");
     html.push_str("</table>\n");
+    html.push_str(&format!(
+        "<footer>duck-fs v{}</footer>\n",
+        escape_str_pcdata(&data.version)
+    ));
     html.push_str("</body>\n");
 
     Ok(html)

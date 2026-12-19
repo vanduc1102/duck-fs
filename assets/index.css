@@ -1,6 +1,9 @@
 :root {
   --duck-fs-icon: var(--bs-secondary-color);
   --duck-fs-panel-bg: var(--bs-body-bg);
+  /* Height of the sticky `.head`, mirrored from JS so bars below it can
+     stick to its bottom edge instead of sliding underneath it. */
+  --duck-fs-head-height: 0px;
 }
 
 html {
@@ -159,6 +162,14 @@ svg {
   white-space: nowrap;
 }
 
+.app-version {
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: all;
+}
+
 .searchbar {
   display: flex;
   align-items: center;
@@ -190,6 +201,11 @@ svg {
 
 /* Multi-select mode */
 .selection-bar {
+  /* Stay visible while scrolling a long list: stick just below the sticky
+     header (z-index 1020) instead of sliding underneath it. */
+  position: sticky;
+  top: var(--duck-fs-head-height, 0px);
+  z-index: 1010;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

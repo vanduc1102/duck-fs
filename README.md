@@ -41,7 +41,7 @@ Install the prebuilt Linux binary directly from GitHub Releases:
 curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/improve-ui/scripts/install-linux.sh | sudo bash
 ```
 
-See the [Linux installation guide](docs/linux-install.md) for manual downloads, ARM targets, release publishing, and building from source.
+See the [Linux installation guide](docs/linux-install.md) for manual downloads, ARM targets, running duck-fs as a systemd daemon, release publishing, and building from source.
 
 ### With cargo
 

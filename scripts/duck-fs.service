@@ -1,0 +1,23 @@
+[Unit]
+Description=duck-fs file server
+Documentation=https://github.com/vanduc1102/duck-fs
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=duck-fs
+Group=duck-fs
+WorkingDirectory=/srv/duck-fs
+ExecStart=/usr/local/bin/duck-fs --config /etc/duck-fs/config.yaml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# Must include every directory duck-fs needs to write to.
+ReadWritePaths=/srv/duck-fs
+
+[Install]
+WantedBy=multi-user.target

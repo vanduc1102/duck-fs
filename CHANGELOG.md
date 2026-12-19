@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.2] - 2026-12-19
+
+### Changes
+
+- Updated documented release examples and package metadata to v1.0.2.
+- Added systemd daemon installation and management instructions for Linux servers.
+- Added a `scripts/duck-fs.service` unit file.
+
 ## [1.0.0] - 2026-12-18
 
 ### Highlights

@@ -37,7 +37,7 @@ Install a specific release or directory:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/improve-ui/scripts/install-linux.sh \
-  | sudo bash -s -- --version v0.47.1
+  | sudo bash -s -- --version v1.0.2
 ```
 
 ```sh
@@ -59,7 +59,7 @@ chmod +x install-linux.sh
 Choose the target matching your architecture. This example is for ARM64:
 
 ```sh
-VERSION=v0.47.1
+VERSION=v1.0.2
 TARGET=aarch64-unknown-linux-musl
 
 curl -fLO "https://github.com/vanduc1102/duck-fs/releases/download/${VERSION}/duck-fs-${VERSION}-${TARGET}.tar.gz"
@@ -77,8 +77,8 @@ duck-fs-<version>-<target>.tar.gz
 > If no release has been published yet, the release download will fail. Use Option 2 below, or as a maintainer publish a version tag to trigger the GitHub release workflow:
 >
 > ```sh
-> git tag v0.47.1
-> git push origin v0.47.1
+> git tag v1.0.2
+> git push origin v1.0.2
 > ```
 
 ## Option 2: Build and install directly from GitHub
@@ -147,6 +147,102 @@ Add `~/.cargo/bin` to your shell profile if `duck-fs` is not found after a fresh
 echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> ~/.bashrc
 source ~/.bashrc
 ```
+
+## Run as a daemon (systemd)
+
+On a Linux server with systemd, run duck-fs as a dedicated unprivileged service so it starts at boot and restarts automatically after failures.
+
+### 1. Create the service user and data directory
+
+```sh
+sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin duck-fs
+sudo mkdir -p /etc/duck-fs /srv/duck-fs
+sudo chown duck-fs:duck-fs /srv/duck-fs
+```
+
+Place the files you want to serve in `/srv/duck-fs`, or change `serve-path` and `ReadWritePaths` below to match your own directory.
+
+### 2. Create the configuration file
+
+```sh
+sudo tee /etc/duck-fs/config.yaml >/dev/null <<'EOF'
+serve-path: /srv/duck-fs
+bind: 0.0.0.0
+port: 8080
+auth:
+  - "admin:change-this-password@/:rw"
+allow-upload: true
+allow-delete: true
+allow-search: true
+EOF
+sudo chown root:duck-fs /etc/duck-fs/config.yaml
+sudo chmod 0640 /etc/duck-fs/config.yaml
+```
+
+Replace `change-this-password` before exposing the server. Use `-A` / `allow-all: true` only if you really want unauthenticated read-write access. See the [configuration file](../README.md#configuration-file) docs for all options.
+
+### 3. Create the systemd service
+
+```sh
+sudo tee /etc/systemd/system/duck-fs.service >/dev/null <<'EOF'
+[Unit]
+Description=duck-fs file server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=duck-fs
+Group=duck-fs
+WorkingDirectory=/srv/duck-fs
+ExecStart=/usr/local/bin/duck-fs --config /etc/duck-fs/config.yaml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/duck-fs
+
+[Install]
+WantedBy=multi-user.target
+EOF
+```
+
+A copy of this unit file is also available at [`scripts/duck-fs.service`](../scripts/duck-fs.service). If you serve a different directory, update both `serve-path` in the config and `ReadWritePaths` in the unit file, and set `WorkingDirectory` if needed.
+
+### 4. Start and enable the service
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now duck-fs
+sudo systemctl status duck-fs
+```
+
+Check the health endpoint and follow logs:
+
+```sh
+curl http://127.0.0.1:8080/__duck-fs__/health
+journalctl -u duck-fs -f
+```
+
+To expose the port, allow it in your firewall, for example:
+
+```sh
+sudo ufw allow 8080/tcp
+# or
+sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload
+```
+
+### Manage the service
+
+```sh
+sudo systemctl restart duck-fs   # restart after config or binary changes
+sudo systemctl stop duck-fs      # stop
+sudo systemctl disable duck-fs   # disable at boot
+```
+
+To update the binary, reinstall it with the installer or `cargo install`, then run `sudo systemctl restart duck-fs`.
 
 ## Update / reinstall
 

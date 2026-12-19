@@ -83,19 +83,16 @@ fn create_and_wait_with_conflict(
     let text = resp.text()?;
     let created: Value = serde_json::from_str(&text)?;
     let id = created["id"].as_u64().expect("task id");
-    loop {
-        let finished = wait_task(server, id)?;
-        if finished["status"] == "completed" {
-            assert_eq!(finished["source"], source);
-            assert_eq!(finished["destination"], destination);
-            if finished["skipped"].as_u64().unwrap_or(0) == 0 {
-                let engine = finished["engine"].as_str().unwrap_or_default();
-                assert!(matches!(engine, "rsync" | "internal" | "rename"));
-            }
-            return Ok(finished);
+    let finished = wait_task(server, id)?;
+    if finished["status"] == "completed" {
+        assert_eq!(finished["source"], source);
+        assert_eq!(finished["destination"], destination);
+        if finished["skipped"].as_u64().unwrap_or(0) == 0 {
+            let engine = finished["engine"].as_str().unwrap_or_default();
+            assert!(matches!(engine, "rsync" | "internal" | "rename"));
         }
-        return Ok(finished);
     }
+    Ok(finished)
 }
 
 #[rstest]
@@ -191,7 +188,9 @@ fn task_copy_conflict_skip(#[with(&["-A"])] server: TestServer) -> Result<(), Er
 }
 
 #[rstest]
-fn task_copy_conflict_skip_merges_directory(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+fn task_copy_conflict_skip_merges_directory(
+    #[with(&["-A"])] server: TestServer,
+) -> Result<(), Error> {
     std::fs::create_dir_all(server.path().join("src-tree"))?;
     std::fs::create_dir_all(server.path().join("dst-tree"))?;
     std::fs::write(server.path().join("src-tree/new.txt"), "new")?;
@@ -199,13 +198,8 @@ fn task_copy_conflict_skip_merges_directory(#[with(&["-A"])] server: TestServer)
     std::fs::write(server.path().join("dst-tree/existing.txt"), "destination")?;
     std::fs::write(server.path().join("dst-tree/dest-only.txt"), "keep")?;
 
-    let finished = create_and_wait_with_conflict(
-        &server,
-        "copy",
-        "/src-tree",
-        "/dst-tree",
-        Some("skip"),
-    )?;
+    let finished =
+        create_and_wait_with_conflict(&server, "copy", "/src-tree", "/dst-tree", Some("skip"))?;
     assert_eq!(finished["status"], "completed");
     assert_eq!(finished["skipped"], 1);
     assert_eq!(
@@ -367,7 +361,9 @@ fn task_copy_conflict_newer_or_different_size(
 }
 
 #[rstest]
-fn task_copy_conflict_smart_merges_directory(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+fn task_copy_conflict_smart_merges_directory(
+    #[with(&["-A"])] server: TestServer,
+) -> Result<(), Error> {
     std::fs::create_dir_all(server.path().join("cond-src/sub"))?;
     std::fs::create_dir_all(server.path().join("cond-dst"))?;
     std::fs::write(server.path().join("cond-src/new.txt"), "newer src")?;
@@ -490,10 +486,9 @@ fn task_copy_conflict_skip_allows_upload_only(
 }
 
 #[rstest]
-fn task_invalid_conflict_policy_rejected(
-    #[with(&["-A"])] server: TestServer,
-) -> Result<(), Error> {
-    let resp = create_task_with_conflict(&server, "copy", "/test.txt", "/copied.txt", Some("bogus"))?;
+fn task_invalid_conflict_policy_rejected(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let resp =
+        create_task_with_conflict(&server, "copy", "/test.txt", "/copied.txt", Some("bogus"))?;
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
         resp.headers().get("x-duck-fs-error-code").unwrap(),
@@ -534,8 +529,8 @@ fn task_list_and_detail(
             panic!("task did not finish");
         }
         sleep(Duration::from_millis(50));
-        let text =
-            reqwest::blocking::get(format!("{}xyz/__duck-fs__/tasks/{id}", server.url()))?.text()?;
+        let text = reqwest::blocking::get(format!("{}xyz/__duck-fs__/tasks/{id}", server.url()))?
+            .text()?;
         let detail: Value = serde_json::from_str(&text)?;
         status = detail["status"].as_str().unwrap_or_default().to_string();
     }

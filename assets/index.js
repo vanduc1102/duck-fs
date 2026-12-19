@@ -95,6 +95,57 @@ const CLIPBOARD_STORAGE_KEY = "duck-fs-clipboard";
 const NAV_HISTORY_STORAGE_KEY = "duck-fs-nav-history";
 const TASKS_POLL_INTERVAL = 1000;
 
+const TEMP_CLEANUP_GROUPS = [
+  {
+    id: "macos",
+    label: "macOS",
+    patterns: [
+      ".DS_Store",
+      "._*",
+      "__MACOSX/",
+      ".Spotlight-V100/",
+      ".fseventsd/",
+      ".Trashes/",
+      ".TemporaryItems/",
+      ".AppleDouble/",
+      ".AppleDB/",
+      ".AppleDesktop/",
+    ],
+  },
+  {
+    id: "windows",
+    label: "Windows",
+    patterns: [
+      "Thumbs.db",
+      "ehthumbs.db",
+      "Desktop.ini",
+      "$RECYCLE.BIN/",
+      "System Volume Information/",
+      "~$*",
+      "*.tmp",
+      "*.temp",
+    ],
+  },
+  {
+    id: "linux",
+    label: "Linux / Unix",
+    patterns: [
+      "*~",
+      "*.swp",
+      "*.swo",
+      "*.swn",
+      ".#*",
+      "#*#",
+      ".Trash-*",
+      ".directory",
+      ".nfs*",
+      ".fuse_hidden*",
+      ".~lock.*#",
+      "*.tmp",
+    ],
+  },
+];
+
 /**
  * Inline Bootstrap Icons v1.13.2 (MIT) SVG markup.
  * @param {string} name
@@ -1189,6 +1240,7 @@ async function setupIndexPage() {
   setupUploadFile();
   setupNewFolder();
   setupNewFile();
+  setupCleanup();
   if (DATA.allow_upload) {
     setupDropzone();
   }
@@ -1885,6 +1937,117 @@ async function deleteSelectedPaths() {
         .join("\n"),
     );
   }
+}
+
+function setupCleanup() {
+  const btn = document.querySelector(".cleanup-temp");
+  const modalEl = document.getElementById("cleanupModal");
+  if (!btn || !modalEl || !DATA.allow_delete) return;
+  const optionsEl = document.getElementById("cleanupOptions");
+  const summaryEl = document.getElementById("cleanupSummary");
+  const progressEl = document.getElementById("cleanupProgress");
+  const confirmBtn = document.getElementById("cleanupConfirmBtn");
+  const cancelBtn = document.getElementById("cleanupCancelBtn");
+  if (!optionsEl || !confirmBtn || !summaryEl || !progressEl) return;
+
+  optionsEl.innerHTML = TEMP_CLEANUP_GROUPS.map(
+    (group) => `
+      <label class="conflict-option cleanup-option">
+        <input class="form-check-input cleanup-checkbox" type="checkbox" value="${escapeHtml(group.id)}">
+        <span class="conflict-option-text">
+          <span class="conflict-option-title">${escapeHtml(group.label)}</span>
+          <span class="conflict-option-desc">${group.patterns
+            .map((pattern) => `<code>${escapeHtml(pattern)}</code>`)
+            .join("")}</span>
+        </span>
+      </label>`,
+  ).join("");
+
+  let running = false;
+  const selectedKinds = () =>
+    Array.from(optionsEl.querySelectorAll("input:checked")).map(
+      (input) => input.value,
+    );
+  const syncConfirmState = () => {
+    confirmBtn.disabled = running || selectedKinds().length === 0;
+  };
+
+  optionsEl.addEventListener("change", syncConfirmState);
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    running = false;
+    if (cancelBtn) cancelBtn.disabled = false;
+    confirmBtn.textContent = "Clean up";
+    progressEl.classList.add("hidden");
+    progressEl.textContent = "";
+    progressEl.classList.remove("text-danger");
+    syncConfirmState();
+  });
+
+  btn.classList.remove("hidden");
+  btn.addEventListener("click", () => {
+    summaryEl.textContent = `Choose temporary file types to remove recursively from ${DATA.href}.`;
+    progressEl.classList.add("hidden");
+    progressEl.textContent = "";
+    progressEl.classList.remove("text-danger");
+    syncConfirmState();
+    window.bootstrap?.Modal?.getOrCreateInstance(modalEl).show();
+  });
+
+  confirmBtn.addEventListener("click", async () => {
+    const kinds = selectedKinds();
+    if (kinds.length === 0 || running) return;
+    running = true;
+    confirmBtn.disabled = true;
+    if (cancelBtn) cancelBtn.disabled = true;
+    confirmBtn.textContent = "Cleaning...";
+    progressEl.classList.remove("hidden", "text-danger");
+    progressEl.textContent =
+      "Scanning folder recursively and removing matching temporary files...";
+    try {
+      await checkAuth();
+      const url = new URL(baseUrl(), window.location.href);
+      url.search = "";
+      url.searchParams.set("cleanup", kinds.join(","));
+      const res = await fetch(url, {
+        method: "POST",
+      });
+      await assertResOK(res);
+      const result = await res.json();
+      running = false;
+      if (cancelBtn) cancelBtn.disabled = false;
+      confirmBtn.textContent = "Clean up";
+      window.bootstrap?.Modal?.getOrCreateInstance(modalEl).hide();
+      const parts = [];
+      if (result.deleted > 0) {
+        parts.push(
+          `Removed ${result.deleted} temporary item${result.deleted === 1 ? "" : "s"}`,
+        );
+      }
+      if (result.skipped > 0) {
+        parts.push(`skipped ${result.skipped} without permission`);
+      }
+      if (result.failed > 0) parts.push(`${result.failed} failed`);
+      if (parts.length === 0) {
+        showToast("No matching temporary files found", "secondary");
+      } else {
+        const variant =
+          result.failed > 0 || (result.skipped > 0 && result.deleted === 0)
+            ? "warning"
+            : "success";
+        showToast(parts.join(" · "), variant);
+        if (result.deleted > 0) {
+          setTimeout(() => location.reload(), 600);
+        }
+      }
+    } catch (err) {
+      running = false;
+      if (cancelBtn) cancelBtn.disabled = false;
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = "Clean up";
+      progressEl.textContent = `Cleanup failed: ${err.message}`;
+      progressEl.classList.add("text-danger");
+    }
+  });
 }
 
 /**

@@ -961,6 +961,34 @@ body.has-status-bar .main {
   line-height: 1.35;
 }
 
+/* Temporary file cleanup modal */
+.cleanup-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.cleanup-options .conflict-option-desc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  margin-top: 0.25rem;
+}
+
+.cleanup-options .conflict-option-desc code {
+  padding: 0.05rem 0.25rem;
+  color: var(--bs-body-color);
+  background-color: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.25rem;
+  font-size: 0.66rem;
+}
+
+.cleanup-progress {
+  color: var(--bs-secondary-color);
+  font-size: 0.78rem;
+}
+
 /* Toasts */
 .toast-container {
   bottom: 0;

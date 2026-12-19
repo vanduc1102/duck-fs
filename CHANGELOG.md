@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.4] - 2026-12-19
+
+### Features
+
+- Added a topbar cleanup button and modal for selecting temporary file types by OS.
+- Added a recursive cleanup API that removes matching macOS, Windows, and Linux temporary files while respecting delete permissions and read-only paths.
+
 ## [1.0.3] - 2026-12-19
 
 ### Changes

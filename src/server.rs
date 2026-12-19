@@ -531,6 +531,21 @@ impl Server {
                     status_not_found(&mut res);
                 }
             }
+            Method::POST if query_params.contains_key("cleanup") => {
+                if !allow_delete {
+                    DuckFsErrorCode::DeleteDisabled.respond(&mut res);
+                } else if !is_dir {
+                    status_not_found(&mut res);
+                } else if let Some(kinds) = query_params
+                    .get("cleanup")
+                    .and_then(|v| parse_cleanup_kinds(v))
+                {
+                    let result = self.handle_cleanup(path, &kinds, user.as_deref()).await?;
+                    respond_json(&mut res, StatusCode::OK, &result, false)?;
+                } else {
+                    DuckFsErrorCode::InvalidCleanup.respond(&mut res);
+                }
+            }
             method => match method.as_str() {
                 "PROPFIND" => {
                     if is_dir {
@@ -965,6 +980,61 @@ impl Server {
 
         status_no_content(res);
         Ok(())
+    }
+
+    async fn handle_cleanup(
+        &self,
+        path: &Path,
+        kinds: &[String],
+        user: Option<&str>,
+    ) -> Result<CleanupResult> {
+        let mut candidates: Vec<(PathBuf, bool)> = vec![];
+        let mut walker = WalkDir::new(path)
+            .min_depth(1)
+            .follow_links(false)
+            .into_iter();
+        while let Some(entry) = walker.next() {
+            let Ok(entry) = entry else {
+                continue;
+            };
+            let name = get_file_name(entry.path());
+            if !cleanup_name_matches(kinds, name) {
+                continue;
+            }
+            let is_dir = entry.file_type().is_dir();
+            candidates.push((entry.path().to_path_buf(), is_dir));
+            if is_dir {
+                walker.skip_current_dir();
+            }
+        }
+
+        let mut result = CleanupResult::default();
+        for (candidate, is_dir) in candidates {
+            let rel_path = self.relative_parts(&candidate).join("/");
+            let Some(entry_guard) = self
+                .args
+                .auth
+                .user_guard(user, &rel_path, &Method::DELETE, &self.args.serve_path)
+                .await
+            else {
+                result.skipped += 1;
+                continue;
+            };
+            if is_dir && entry_guard.has_stricter_descendant(AccessPerm::ReadWrite) {
+                result.skipped += 1;
+                continue;
+            }
+            let outcome = if is_dir {
+                fs::remove_dir_all(&candidate).await
+            } else {
+                fs::remove_file(&candidate).await
+            };
+            match outcome {
+                Ok(()) => result.deleted += 1,
+                Err(_) => result.failed += 1,
+            }
+        }
+        Ok(result)
     }
 
     async fn handle_ls_dir(
@@ -2910,6 +2980,83 @@ fn has_query_flag(query_params: &HashMap<String, String>, name: &str) -> bool {
         .get(name)
         .map(|v| v.is_empty())
         .unwrap_or_default()
+}
+
+#[derive(Debug, Default, Serialize)]
+struct CleanupResult {
+    deleted: usize,
+    skipped: usize,
+    failed: usize,
+}
+
+const CLEANUP_KINDS: [&str; 3] = ["macos", "windows", "linux"];
+
+fn parse_cleanup_kinds(value: &str) -> Option<Vec<String>> {
+    let mut kinds = vec![];
+    for kind in value.split(',').map(str::trim).filter(|v| !v.is_empty()) {
+        if !CLEANUP_KINDS.contains(&kind) {
+            return None;
+        }
+        if !kinds.iter().any(|v| v == kind) {
+            kinds.push(kind.to_string());
+        }
+    }
+    (!kinds.is_empty()).then_some(kinds)
+}
+
+fn cleanup_name_matches(kinds: &[String], name: &str) -> bool {
+    let lower = name.to_lowercase();
+    kinds.iter().any(|kind| match kind.as_str() {
+        "macos" => cleanup_matches_macos(&lower),
+        "windows" => cleanup_matches_windows(&lower),
+        "linux" => cleanup_matches_linux(&lower),
+        _ => false,
+    })
+}
+
+fn cleanup_matches_macos(name: &str) -> bool {
+    name.starts_with("._")
+        || matches!(
+            name,
+            ".ds_store"
+                | "__macosx"
+                | ".spotlight-v100"
+                | ".fseventsd"
+                | ".trashes"
+                | ".temporaryitems"
+                | ".appledouble"
+                | ".appledb"
+                | ".appledesktop"
+        )
+}
+
+fn cleanup_matches_windows(name: &str) -> bool {
+    name.starts_with("~$")
+        || name.ends_with(".tmp")
+        || name.ends_with(".temp")
+        || matches!(
+            name,
+            "thumbs.db"
+                | "ehthumbs.db"
+                | "desktop.ini"
+                | "$recycle.bin"
+                | "system volume information"
+        )
+}
+
+fn cleanup_matches_linux(name: &str) -> bool {
+    name.ends_with('~')
+        || name.ends_with(".tmp")
+        || name.ends_with(".swp")
+        || name.ends_with(".swo")
+        || name.ends_with(".swn")
+        || name.starts_with(".#")
+        || name.starts_with(".trash-")
+        || name.starts_with(".nfs")
+        || name.starts_with(".fuse_hidden")
+        || name == ".directory"
+        || (name.starts_with('#') && name.ends_with('#') && name.len() > 2)
+        || (name.starts_with(".~lock.") && name.ends_with('#'))
 }
 
 async fn collect_dir_entries<F>(

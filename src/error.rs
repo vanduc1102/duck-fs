@@ -25,6 +25,7 @@ pub enum DuckFsErrorCode {
     InvalidDepth,
     InvalidDestination,
     InvalidTask,
+    InvalidCleanup,
     // 403
     Forbidden,
     ReadonlyDescendant,
@@ -57,6 +58,7 @@ impl DuckFsErrorCode {
             InvalidDepth => "invalid-depth",
             InvalidDestination => "invalid-destination",
             InvalidTask => "invalid-task",
+            InvalidCleanup => "invalid-cleanup",
             Forbidden => "forbidden",
             ReadonlyDescendant => "readonly-descendant",
             UploadDisabled => "upload-disabled",
@@ -78,9 +80,8 @@ impl DuckFsErrorCode {
     pub const fn status(self) -> StatusCode {
         use DuckFsErrorCode::*;
         match self {
-            InvalidPath | InvalidUploadOffset | InvalidDepth | InvalidDestination | InvalidTask => {
-                StatusCode::BAD_REQUEST
-            }
+            InvalidPath | InvalidUploadOffset | InvalidDepth | InvalidDestination | InvalidTask
+            | InvalidCleanup => StatusCode::BAD_REQUEST,
             Forbidden | ReadonlyDescendant | UploadDisabled | DeleteDisabled | HashDisabled
             | IsADirectory | InternalError => StatusCode::FORBIDDEN,
             ArchiveDisabled | TaskNotFound => StatusCode::NOT_FOUND,
@@ -101,6 +102,7 @@ impl DuckFsErrorCode {
             InvalidDepth => "Invalid depth: only 0 and 1 are allowed.",
             InvalidDestination => "Invalid Destination",
             InvalidTask => "Invalid Task Request",
+            InvalidCleanup => "Invalid Cleanup Request",
             Forbidden => "Forbidden",
             ReadonlyDescendant => "Forbidden: the target directory contains read-only entries",
             UploadDisabled => "Forbidden: upload is disabled",
@@ -141,12 +143,13 @@ mod tests {
     #[test]
     fn codes_are_unique() {
         use DuckFsErrorCode::*;
-        const ALL: [DuckFsErrorCode; 20] = [
+        const ALL: [DuckFsErrorCode; 21] = [
             InvalidPath,
             InvalidUploadOffset,
             InvalidDepth,
             InvalidDestination,
             InvalidTask,
+            InvalidCleanup,
             Forbidden,
             ReadonlyDescendant,
             UploadDisabled,

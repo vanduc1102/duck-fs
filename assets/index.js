@@ -202,6 +202,34 @@ const ICONS = {
     "info-circle",
     `<path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/><path d="M7.3 6.8h1.4v5H7.3zm.7-2.95a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/>`,
   ),
+  open: bootstrapIcon(
+    "box-arrow-up-right",
+    `<path fill-rule="evenodd" d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5"/><path fill-rule="evenodd" d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0z"/>`,
+  ),
+  newFolder: bootstrapIcon(
+    "folder-plus",
+    `<path d="m.5 3 .04.87a2 2 0 0 0-.342 1.311l.637 7A2 2 0 0 0 2.826 14H9v-1H2.826a1 1 0 0 1-.995-.91l-.637-7A1 1 0 0 1 2.19 4h11.62a1 1 0 0 1 .996 1.09L14.54 8h1.005l.256-2.819A2 2 0 0 0 13.81 3H9.828a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 6.172 1H2.5a2 2 0 0 0-2 2m5.672-1a1 1 0 0 1 .707.293L7.586 3H2.19q-.362.002-.683.12L1.5 2.98a1 1 0 0 1 1-.98z"/><path d="M13.5 9a.5.5 0 0 1 .5.5V11h1.5a.5.5 0 1 1 0 1H14v1.5a.5.5 0 1 1-1 0V12h-1.5a.5.5 0 0 1 0-1H13V9.5a.5.5 0 0 1 .5-.5"/>`,
+  ),
+  newFile: bootstrapIcon(
+    "file-earmark-plus",
+    `<path d="M8 6.5a.5.5 0 0 1 .5.5v1.5H10a.5.5 0 0 1 0 1H8.5V11a.5.5 0 0 1-1 0V9.5H6a.5.5 0 0 1 0-1h1.5V7a.5.5 0 0 1 .5-.5"/><path d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5zm-3 0A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5z"/>`,
+  ),
+  paste: bootstrapIcon(
+    "clipboard",
+    `<path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1z"/><path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0z"/>`,
+  ),
+  cleanup: bootstrapIcon(
+    "eraser",
+    `<path d="M8.086 2.207a2 2 0 0 1 2.828 0l3.879 3.879a2 2 0 0 1 0 2.828l-5.5 5.5A2 2 0 0 1 7.879 15H5.12a2 2 0 0 1-1.414-.586l-2.5-2.5a2 2 0 0 1 0-2.828zm2.121.707a1 1 0 0 0-1.414 0L4.16 7.547l5.293 5.293 4.633-4.633a1 1 0 0 0 0-1.414zM8.746 13.547 3.453 8.254 1.914 9.793a1 1 0 0 0 0 1.414l2.5 2.5a1 1 0 0 0 .707.293H7.88a1 1 0 0 0 .707-.293z"/>`,
+  ),
+  select: bootstrapIcon(
+    "check2-square",
+    `<path d="M3 14.5A1.5 1.5 0 0 1 1.5 13V3A1.5 1.5 0 0 1 3 1.5h8a.5.5 0 0 1 0 1H3a.5.5 0 0 0-.5.5v10a.5.5 0 0 0 .5.5h10a.5.5 0 0 0 .5-.5V8a.5.5 0 0 1 1 0v5a1.5 1.5 0 0 1-1.5 1.5z"/><path d="m8.354 10.354 7-7a.5.5 0 0 0-.708-.708L8 9.293 5.354 6.646a.5.5 0 1 0-.708.708l3 3a.5.5 0 0 0 .708 0"/>`,
+  ),
+  refresh: bootstrapIcon(
+    "arrow-clockwise",
+    `<path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>`,
+  ),
   check: bootstrapIcon(
     "check-circle-fill",
     `<path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05"/>`,
@@ -991,6 +1019,624 @@ function moveSelectedPaths() {
   setSelectionMode(false);
 }
 
+/* Context menu */
+
+const CONTEXT_MENU_MARGIN = 8;
+
+/** @type {Element|null} */
+let $contextMenu = null;
+/** @type {{ kind: "item" | "selection" | "background", index?: number } | null} */
+let contextMenuTarget = null;
+/** @type {Element|null} */
+let contextMenuOpener = null;
+
+function setupContextMenu() {
+  $contextMenu = document.getElementById("contextMenu");
+  const $indexPage = document.querySelector(".index-page");
+  if (!$contextMenu || !$indexPage) return;
+
+  $indexPage.addEventListener("contextmenu", handleContextMenuOpen);
+  $contextMenu.addEventListener("click", handleContextMenuClick);
+  $contextMenu.addEventListener("keydown", handleContextMenuNavigation);
+  document.addEventListener(
+    "pointerdown",
+    handleContextMenuOutsidePointer,
+    true,
+  );
+  document.addEventListener("keydown", handleContextMenuShortcut);
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      if (
+        isContextMenuOpen() &&
+        event.target instanceof Node &&
+        $contextMenu.contains(event.target)
+      )
+        return;
+      closeContextMenu();
+    },
+    true,
+  );
+  window.addEventListener("resize", () => closeContextMenu());
+  window.addEventListener("blur", () => closeContextMenu());
+}
+
+function isContextMenuOpen() {
+  return !!$contextMenu && !$contextMenu.classList.contains("hidden");
+}
+
+function handleContextMenuOpen(event) {
+  if (!DATA || DATA.kind !== "Index") return;
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (
+    target.closest(
+      "textarea, select, [contenteditable='true'], input:not([type='checkbox']):not([type='radio']), .selection-bar, .uploaders-wrapper",
+    )
+  )
+    return;
+  const container = target.closest(
+    "tr[data-path-index], .path-card[data-path-index]",
+  );
+  if (container) {
+    const index = Number(container.dataset.pathIndex);
+    if (!Number.isInteger(index) || !DATA.paths || !DATA.paths[index]) return;
+    event.preventDefault();
+    openItemOrSelectionContextMenu(index, event.clientX, event.clientY);
+    return;
+  }
+  event.preventDefault();
+  openContextMenu(
+    backgroundContextMenuHtml(),
+    { kind: "background" },
+    event.clientX,
+    event.clientY,
+  );
+}
+
+function handleContextMenuShortcut(event) {
+  if (!DATA || DATA.kind !== "Index") return;
+  if (event.defaultPrevented) return;
+  if (event.key === "Escape" && isContextMenuOpen()) {
+    event.preventDefault();
+    closeContextMenu(true);
+    return;
+  }
+  const isMenuKey =
+    event.key === "ContextMenu" || (event.shiftKey && event.key === "F10");
+  if (!isMenuKey) return;
+  const active = document.activeElement;
+  if (!(active instanceof Element)) return;
+  if (
+    active.closest(
+      ".head, .selection-bar, .modal, .offcanvas, .toast-container",
+    )
+  )
+    return;
+
+  const container = active.closest(
+    "tr[data-path-index], .path-card[data-path-index]",
+  );
+  if (container) {
+    const index = Number(container.dataset.pathIndex);
+    if (!Number.isInteger(index) || !DATA.paths || !DATA.paths[index]) return;
+    event.preventDefault();
+    const rect = container.getBoundingClientRect();
+    openItemOrSelectionContextMenu(
+      index,
+      rect.left + 16,
+      rect.bottom,
+      active,
+    );
+    return;
+  }
+
+  if (active.closest(".paths-table-wrapper, .paths-grid, .empty-folder")) {
+    event.preventDefault();
+    const rect = active.getBoundingClientRect();
+    openContextMenu(
+      backgroundContextMenuHtml(),
+      { kind: "background" },
+      rect.left + 16,
+      rect.bottom,
+      active,
+    );
+  }
+}
+
+function openItemOrSelectionContextMenu(index, x, y, opener = null) {
+  if (selectionMode) {
+    if (!selectedIndexes.has(index)) {
+      selectedIndexes.clear();
+      selectedIndexes.add(index);
+      syncSelectionDom();
+    }
+    openContextMenu(
+      selectionContextMenuHtml(index),
+      { kind: "selection", index },
+      x,
+      y,
+      opener,
+    );
+    return;
+  }
+  openContextMenu(
+    itemContextMenuHtml(index),
+    { kind: "item", index },
+    x,
+    y,
+    opener,
+  );
+}
+
+function openContextMenu(html, target, x, y, opener = null) {
+  if (!$contextMenu) return;
+  if (isContextMenuOpen()) closeContextMenu();
+  contextMenuTarget = target;
+  const active = opener || document.activeElement;
+  contextMenuOpener =
+    active && active !== document.body && active !== document.documentElement
+      ? active
+      : null;
+  $contextMenu.innerHTML = html;
+  $contextMenu.classList.remove("hidden");
+  $contextMenu.style.left = `${CONTEXT_MENU_MARGIN}px`;
+  $contextMenu.style.top = `${CONTEXT_MENU_MARGIN}px`;
+  const rect = $contextMenu.getBoundingClientRect();
+  const maxX = Math.max(
+    CONTEXT_MENU_MARGIN,
+    window.innerWidth - rect.width - CONTEXT_MENU_MARGIN,
+  );
+  const maxY = Math.max(
+    CONTEXT_MENU_MARGIN,
+    window.innerHeight - rect.height - CONTEXT_MENU_MARGIN,
+  );
+  $contextMenu.style.left = `${Math.min(Math.max(CONTEXT_MENU_MARGIN, x), maxX)}px`;
+  $contextMenu.style.top = `${Math.min(Math.max(CONTEXT_MENU_MARGIN, y), maxY)}px`;
+  focusFirstContextMenuItem();
+}
+
+function closeContextMenu(restoreFocus = false) {
+  if (!isContextMenuOpen()) return;
+  $contextMenu.classList.add("hidden");
+  $contextMenu.innerHTML = "";
+  contextMenuTarget = null;
+  const opener = contextMenuOpener;
+  contextMenuOpener = null;
+  if (restoreFocus && opener && document.contains(opener)) {
+    opener.focus({ preventScroll: true });
+  }
+}
+
+function handleContextMenuOutsidePointer(event) {
+  if (!isContextMenuOpen()) return;
+  if ($contextMenu.contains(event.target)) return;
+  closeContextMenu();
+}
+
+function contextMenuNavigableItems() {
+  if (!$contextMenu) return [];
+  return [
+    ...$contextMenu.querySelectorAll(
+      '.context-menu-item:not([aria-disabled="true"])',
+    ),
+  ];
+}
+
+function focusFirstContextMenuItem() {
+  if (!$contextMenu) return;
+  const items = contextMenuNavigableItems();
+  const target = items[0] || $contextMenu;
+  target.focus({ preventScroll: true });
+}
+
+function handleContextMenuNavigation(event) {
+  if (!isContextMenuOpen()) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeContextMenu(true);
+    return;
+  }
+  if (event.key === "Tab") {
+    closeContextMenu();
+    return;
+  }
+  if (
+    event.key !== "ArrowDown" &&
+    event.key !== "ArrowUp" &&
+    event.key !== "Home" &&
+    event.key !== "End"
+  )
+    return;
+  event.preventDefault();
+  const items = contextMenuNavigableItems();
+  if (items.length === 0) return;
+  const current = items.indexOf(document.activeElement);
+  let next;
+  if (event.key === "Home") {
+    next = 0;
+  } else if (event.key === "End") {
+    next = items.length - 1;
+  } else if (event.key === "ArrowDown") {
+    next = current < 0 ? 0 : (current + 1) % items.length;
+  } else {
+    next = current <= 0 ? items.length - 1 : current - 1;
+  }
+  items[next].focus({ preventScroll: true });
+}
+
+function handleContextMenuClick(event) {
+  if (!$contextMenu) return;
+  const button = event.target.closest(".context-menu-item");
+  if (!button || !$contextMenu.contains(button)) return;
+  if (button.getAttribute("aria-disabled") === "true") return;
+  const action = button.dataset.contextAction;
+  const target = contextMenuTarget;
+  closeContextMenu(true);
+  if (action && target) runContextMenuAction(action, target);
+}
+
+function runContextMenuAction(action, target) {
+  const index = target.index;
+  switch (action) {
+    case "open":
+      openPath(index);
+      break;
+    case "download":
+      downloadItem(index);
+      break;
+    case "view":
+      openPathWithQuery(index, "view");
+      break;
+    case "edit":
+      openPathWithQuery(index, "edit");
+      break;
+    case "copy":
+      copyPath(index);
+      break;
+    case "move":
+      movePath(index);
+      break;
+    case "delete":
+      deletePath(index);
+      break;
+    case "info":
+      showItemInfo(index);
+      break;
+    case "copy-selected":
+      copySelectedPaths();
+      break;
+    case "move-selected":
+      moveSelectedPaths();
+      break;
+    case "delete-selected":
+      deleteSelectedPaths();
+      break;
+    case "select-items":
+      setSelectionMode(true);
+      break;
+    case "select-all":
+      selectAllPaths();
+      break;
+    case "deselect-all":
+      deselectAllPaths();
+      break;
+    case "done-selecting":
+      setSelectionMode(false);
+      break;
+    case "paste":
+      pasteClipboard();
+      break;
+    case "new-folder":
+      promptNewFolder();
+      break;
+    case "new-file":
+      promptNewFile();
+      break;
+    case "upload":
+      document.getElementById("file")?.click();
+      break;
+    case "download-folder":
+      downloadCurrentFolder();
+      break;
+    case "cleanup":
+      document.querySelector(".cleanup-temp")?.click();
+      break;
+    case "refresh":
+      location.reload();
+      break;
+  }
+}
+
+function openPath(index) {
+  const file = DATA.paths && DATA.paths[index];
+  if (!file) return;
+  const isDir = isDirectoryPathType(file.path_type);
+  const url = newUrl(file.name) + (isDir ? "/" : "");
+  if (isDir) {
+    window.location.href = url;
+  } else {
+    window.open(url, "_blank", "noopener");
+  }
+}
+
+function openPathWithQuery(index, query) {
+  const file = DATA.paths && DATA.paths[index];
+  if (!file) return;
+  window.open(`${newUrl(file.name)}?${query}`, "_blank", "noopener");
+}
+
+async function downloadItem(index) {
+  const file = DATA.paths && DATA.paths[index];
+  if (!file) return;
+  const isDir = isDirectoryPathType(file.path_type);
+  if (isDir && !DATA.allow_archive) return;
+  const url = newUrl(file.name) + (isDir ? "/?zip" : "");
+  try {
+    const downloadUrl = await withDownloadToken(url);
+    triggerDownload(downloadUrl, isDir ? `${file.name}.zip` : file.name);
+  } catch (err) {
+    alert(`Failed to download, ${err.message}`);
+  }
+}
+
+async function downloadCurrentFolder() {
+  if (!DATA || !DATA.allow_archive) return;
+  try {
+    const downloadUrl = await withDownloadToken(baseUrl() + "?zip");
+    const name = rootPathBaseName(DATA.href) || "download";
+    triggerDownload(downloadUrl, `${name}.zip`);
+  } catch (err) {
+    alert(`Failed to download, ${err.message}`);
+  }
+}
+
+function selectAllPaths() {
+  if (!DATA.paths) return;
+  if (!selectionMode) setSelectionMode(true);
+  selectedIndexes.clear();
+  for (let i = 0; i < DATA.paths.length; i++) {
+    if (DATA.paths[i]) selectedIndexes.add(i);
+  }
+  syncSelectionDom();
+}
+
+function deselectAllPaths() {
+  selectedIndexes.clear();
+  syncSelectionDom();
+}
+
+function contextMenuHeader(text) {
+  return `<div class="context-menu-header" role="presentation">${escapeHtml(text)}</div>`;
+}
+
+function contextMenuSeparator() {
+  return `<div class="context-menu-separator" role="separator"></div>`;
+}
+
+function contextMenuItem(action, icon, label, options = {}) {
+  const { disabled = false, title = "", danger = false } = options;
+  const classes = ["context-menu-item"];
+  if (danger) classes.push("context-menu-danger");
+  const attrs = [
+    `type="button"`,
+    `class="${classes.join(" ")}"`,
+    `role="menuitem"`,
+    `data-context-action="${action}"`,
+    `title="${escapeHtml(title || label)}"`,
+  ];
+  if (disabled) attrs.push(`aria-disabled="true"`, `tabindex="-1"`);
+  return `<button ${attrs.join(" ")}>${icon}<span class="context-menu-label">${escapeHtml(label)}</span></button>`;
+}
+
+function itemContextMenuHtml(index) {
+  const file = DATA.paths && DATA.paths[index];
+  if (!file) return "";
+  const isDir = isDirectoryPathType(file.path_type);
+  const canCopy = !!file.allow_upload;
+  const canMove = !!file.allow_upload && !!file.allow_delete;
+  const canDelete = !!file.allow_delete;
+  const canEdit = !isDir && canMove;
+  const parts = [contextMenuHeader(file.name)];
+  parts.push(
+    contextMenuItem(
+      "open",
+      ICONS.open,
+      isDir ? "Open" : "Open in new tab",
+    ),
+  );
+  if (isDir) {
+    if (DATA.allow_archive) {
+      parts.push(
+        contextMenuItem("download", ICONS.download, "Download as .zip"),
+      );
+    }
+  } else {
+    parts.push(contextMenuItem("download", ICONS.download, "Download"));
+    if (canEdit) {
+      parts.push(contextMenuItem("edit", ICONS.edit, "Edit"));
+    } else {
+      parts.push(contextMenuItem("view", ICONS.view, "View"));
+    }
+  }
+  parts.push(contextMenuSeparator());
+  parts.push(
+    contextMenuItem("copy", ICONS.copy, "Copy", {
+      disabled: !canCopy,
+      title: canCopy
+        ? `Copy ${file.name}`
+        : `Cannot copy: ${deniedReason(file, "copy")}`,
+    }),
+  );
+  parts.push(
+    contextMenuItem("move", ICONS.move, "Move", {
+      disabled: !canMove,
+      title: canMove
+        ? `Move ${file.name}`
+        : `Cannot move: ${deniedReason(file, "move")}`,
+    }),
+  );
+  parts.push(
+    contextMenuItem("delete", ICONS.delete, "Delete", {
+      disabled: !canDelete,
+      title: canDelete
+        ? `Delete ${file.name}`
+        : `Cannot delete: ${deniedReason(file, "delete")}`,
+      danger: true,
+    }),
+  );
+  parts.push(contextMenuSeparator());
+  parts.push(contextMenuItem("info", ICONS.info, "Information"));
+  return parts.join("");
+}
+
+function selectionContextMenuHtml(index) {
+  const entries = selectedEntries();
+  if (entries.length === 0) return itemContextMenuHtml(index);
+  const canCopy = entries.every(({ file }) => file.allow_upload);
+  const canMove = entries.every(
+    ({ file }) => file.allow_upload && file.allow_delete,
+  );
+  const canDelete = entries.every(({ file }) => file.allow_delete);
+  const total = DATA.paths ? DATA.paths.filter((file) => !!file).length : 0;
+  const allSelected = total > 0 && entries.length === total;
+  const parts = [contextMenuHeader(`${entries.length} selected`)];
+  parts.push(
+    contextMenuItem("copy-selected", ICONS.copy, "Copy selected", {
+      disabled: !canCopy,
+      title: canCopy
+        ? `Copy ${entries.length} selected item${entries.length === 1 ? "" : "s"}`
+        : "Cannot copy: some selected items are read-only",
+    }),
+  );
+  parts.push(
+    contextMenuItem("move-selected", ICONS.move, "Move selected", {
+      disabled: !canMove,
+      title: canMove
+        ? `Move ${entries.length} selected item${entries.length === 1 ? "" : "s"}`
+        : "Cannot move: some selected items are read-only",
+    }),
+  );
+  parts.push(
+    contextMenuItem("delete-selected", ICONS.delete, "Delete selected", {
+      disabled: !canDelete,
+      title: canDelete
+        ? `Delete ${entries.length} selected item${entries.length === 1 ? "" : "s"}`
+        : "Cannot delete: some selected items are read-only",
+      danger: true,
+    }),
+  );
+  parts.push(contextMenuSeparator());
+  parts.push(
+    contextMenuItem("select-all", ICONS.select, "Select all", {
+      disabled: allSelected,
+      title: allSelected ? "All items are already selected" : "Select all items",
+    }),
+  );
+  parts.push(
+    contextMenuItem("deselect-all", ICONS.select, "Deselect all", {
+      title: "Clear the selection",
+    }),
+  );
+  parts.push(
+    contextMenuItem("done-selecting", ICONS.select, "Done selecting", {
+      title: "Exit multi-select mode",
+    }),
+  );
+  if (entries.length === 1) {
+    parts.push(contextMenuSeparator());
+    parts.push(contextMenuItem("info", ICONS.info, "Information"));
+  }
+  return parts.join("");
+}
+
+function backgroundContextMenuHtml() {
+  const canWrite = !!DATA.allow_upload;
+  const sources = clipboardSources();
+  const hasClipboard = sources.length > 0;
+  const canPaste = canWrite && hasClipboard;
+  const pasteAction = clipboardState?.action === "move" ? "move" : "copy";
+  let pasteTitle;
+  if (!hasClipboard) {
+    pasteTitle = "Nothing to paste. Use Copy or Move on an item first.";
+  } else if (!canWrite) {
+    pasteTitle = "Cannot paste into a read-only folder";
+  } else if (sources.length === 1) {
+    pasteTitle = `Paste ${pasteAction} of ${sources[0]} into this folder`;
+  } else {
+    pasteTitle = `Paste ${pasteAction} of ${sources.length} items into this folder`;
+  }
+  const total = DATA.paths ? DATA.paths.filter((file) => !!file).length : 0;
+  const selectable =
+    !!DATA.paths &&
+    DATA.paths.some((file) => file && (file.allow_upload || file.allow_delete));
+  const allSelected =
+    selectionMode && total > 0 && selectedIndexes.size === total;
+  const parts = [
+    contextMenuItem("paste", ICONS.paste, "Paste", {
+      disabled: !canPaste,
+      title: pasteTitle,
+    }),
+    contextMenuSeparator(),
+    contextMenuItem("new-folder", ICONS.newFolder, "New folder", {
+      disabled: !canWrite,
+      title: canWrite
+        ? "New folder"
+        : "New folder is unavailable in this folder",
+    }),
+    contextMenuItem("new-file", ICONS.newFile, "New file", {
+      disabled: !canWrite,
+      title: canWrite ? "New file" : "New file is unavailable in this folder",
+    }),
+    contextMenuItem("upload", ICONS.upload, "Upload files…", {
+      disabled: !canWrite,
+      title: canWrite ? "Upload files/folders" : "Upload is disabled in this folder",
+    }),
+    contextMenuSeparator(),
+  ];
+  if (!selectionMode) {
+    parts.push(
+      contextMenuItem("select-items", ICONS.select, "Select items", {
+        disabled: !selectable,
+        title: selectable
+          ? "Enter multi-select mode"
+          : "No selectable items in this folder",
+      }),
+    );
+  } else {
+    parts.push(
+      contextMenuItem("select-all", ICONS.select, "Select all", {
+        disabled: !selectable || allSelected,
+        title: allSelected ? "All items are already selected" : "Select all items",
+      }),
+      contextMenuItem("deselect-all", ICONS.select, "Deselect all", {
+        title: "Clear the selection",
+      }),
+      contextMenuItem("done-selecting", ICONS.select, "Done selecting", {
+        title: "Exit multi-select mode",
+      }),
+    );
+  }
+  parts.push(contextMenuSeparator());
+  if (DATA.allow_archive) {
+    parts.push(
+      contextMenuItem(
+        "download-folder",
+        ICONS.download,
+        "Download folder as .zip",
+      ),
+    );
+  }
+  if (DATA.allow_delete) {
+    parts.push(
+      contextMenuItem("cleanup", ICONS.cleanup, "Clean up temporary files"),
+    );
+  }
+  parts.push(contextMenuItem("refresh", ICONS.refresh, "Refresh"));
+  return parts.join("");
+}
+
 class Uploader {
   /**
    *
@@ -1296,6 +1942,7 @@ async function setupIndexPage() {
   renderPathsTableHead();
   renderPathsTableBody();
   setupSelectionMode();
+  setupContextMenu();
 
   if (DATA.user) {
     setupDownloadWithToken();
@@ -1570,7 +2217,7 @@ function addPath(file, index, showMove, showCopy, showDelete) {
   $pathsTableBody.insertAdjacentHTML(
     "beforeend",
     `
-<tr id="addPath${index}" data-path-index="${index}">
+<tr id="addPath${index}" data-path-index="${index}" tabindex="0">
   <td class="cell-select">
     <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
   </td>
@@ -1589,7 +2236,7 @@ function addPath(file, index, showMove, showCopy, showDelete) {
   $pathsGrid.insertAdjacentHTML(
     "beforeend",
     `
-<div class="path-card" id="gridPath${index}" data-path-index="${index}">
+<div class="path-card" id="gridPath${index}" data-path-index="${index}" tabindex="0">
   <div class="path-card-select">
     <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
   </div>
@@ -1654,26 +2301,37 @@ async function setupAuth() {
   }
 }
 
+function triggerDownload(url, filename = "") {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+async function withDownloadToken(url) {
+  if (!DATA.user) return url;
+  const tokengenUrl = new URL(url, location.href);
+  tokengenUrl.searchParams.set("tokengen", "");
+  const res = await fetch(tokengenUrl);
+  if (!res.ok) throw new Error("Failed to fetch token");
+  const token = await res.text();
+  const downloadUrl = new URL(url, location.href);
+  downloadUrl.searchParams.set("token", token);
+  return downloadUrl.toString();
+}
+
 function setupDownloadWithToken() {
   document.querySelectorAll("a.dlwt").forEach((link) => {
     link.addEventListener("click", async (e) => {
       e.preventDefault();
       try {
-        const link = e.currentTarget || e.target;
-        const originalHref = link.getAttribute("href");
-        const tokengenUrl = new URL(originalHref);
-        tokengenUrl.searchParams.set("tokengen", "");
-        const res = await fetch(tokengenUrl);
-        if (!res.ok) throw new Error("Failed to fetch token");
-        const token = await res.text();
-        const downloadUrl = new URL(originalHref);
-        downloadUrl.searchParams.set("token", token);
-        const tempA = document.createElement("a");
-        tempA.href = downloadUrl.toString();
-        tempA.download = "";
-        document.body.appendChild(tempA);
-        tempA.click();
-        document.body.removeChild(tempA);
+        const target = e.currentTarget || e.target;
+        const originalHref = target.getAttribute("href");
+        const downloadUrl = await withDownloadToken(originalHref);
+        triggerDownload(downloadUrl);
       } catch (err) {
         alert(`Failed to download, ${err.message}`);
       }
@@ -1779,10 +2437,13 @@ function setupNewFolder() {
     ? "New folder"
     : "New folder is unavailable in this folder";
   if (!enabled) return;
-  $newFolder.addEventListener("click", () => {
-    const name = prompt("Enter folder name");
-    if (name) createFolder(name);
-  });
+  $newFolder.addEventListener("click", promptNewFolder);
+}
+
+function promptNewFolder() {
+  if (!DATA || !DATA.allow_upload) return;
+  const name = prompt("Enter folder name");
+  if (name) createFolder(name);
 }
 
 function setupNewFile() {
@@ -1794,10 +2455,13 @@ function setupNewFile() {
     ? "New File"
     : "New file is unavailable in this folder";
   if (!enabled) return;
-  $newFile.addEventListener("click", () => {
-    const name = prompt("Enter file name");
-    if (name) createFile(name);
-  });
+  $newFile.addEventListener("click", promptNewFile);
+}
+
+function promptNewFile() {
+  if (!DATA || !DATA.allow_upload) return;
+  const name = prompt("Enter file name");
+  if (name) createFile(name);
 }
 
 async function setupEditorPage() {

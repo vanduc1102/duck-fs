@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.6] - 2026-12-19
+
+### Features
+
+- Added an info icon to every row and card: clicking it opens a modal with as much information about the file or folder as possible (type and symlink target, size, modified/created times, permissions, owner/group, hard links, content type, ETag, and on-demand SHA-256).
+- Folder contents (total size, file/folder/symlink counts, direct items, maximum depth, newest/oldest modification time, and largest file) are computed by a background task with progress and cancellation, so large trees never block the UI. Symlinks are counted but never followed, and entries the user cannot read are reported as skipped.
+
 ## [1.0.5] - 2026-12-19
 
 ### Features

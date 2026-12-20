@@ -5,6 +5,7 @@ use crate::error::DuckFsErrorCode;
 use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream};
 use crate::noscript::{detect_noscript, generate_noscript_html};
 use crate::tasks::{ConflictPolicy, TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH};
+use crate::update::{self, UPGRADE_PATH, VERSION_PATH};
 use crate::utils::{
     decode_uri, encode_uri, get_file_name, glob, join_within, parse_range, try_get_file_name,
 };
@@ -74,6 +75,7 @@ pub struct Server {
     single_file_req_paths: Vec<String>,
     running: Arc<AtomicBool>,
     tasks: Arc<TaskManager>,
+    upgrading: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,6 +118,7 @@ impl Server {
             assets_prefix,
             html,
             tasks: Arc::new(TaskManager::new(true)),
+            upgrading: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -178,6 +181,11 @@ impl Server {
                 .handle_internal(&relative_path, method == Method::HEAD, headers, &mut res)
                 .await?
         {
+            return Ok(res);
+        }
+
+        if relative_path == VERSION_PATH || relative_path == UPGRADE_PATH {
+            self.handle_update(req, &relative_path, &mut res).await?;
             return Ok(res);
         }
 
@@ -638,6 +646,95 @@ impl Server {
             },
         }
         Ok(res)
+    }
+
+    async fn handle_update(
+        &self,
+        req: Request,
+        relative_path: &str,
+        res: &mut Response,
+    ) -> Result<()> {
+        let method = req.method().clone();
+        let head_only = method == Method::HEAD;
+        if relative_path == VERSION_PATH {
+            if method != Method::GET && !head_only {
+                DuckFsErrorCode::MethodNotAllowed.respond(res);
+                return Ok(());
+            }
+            let status = update::check_latest().await;
+            respond_json(res, StatusCode::OK, &status, head_only)?;
+            return Ok(());
+        }
+
+        if method != Method::POST {
+            DuckFsErrorCode::MethodNotAllowed.respond(res);
+            return Ok(());
+        }
+
+        let authorization = req.headers().get(AUTHORIZATION).cloned();
+        let request_target = req.uri().to_string();
+        let user = match self
+            .args
+            .auth
+            .identify(
+                relative_path,
+                &method,
+                &request_target,
+                authorization.as_ref(),
+                None,
+            )
+            .await
+        {
+            Ok(user) => user,
+            Err(stale) => {
+                self.auth_reject(res, stale)?;
+                return Ok(());
+            }
+        };
+        let can_upgrade = self
+            .args
+            .auth
+            .user_guard(user.as_deref(), "", &Method::POST, &self.args.serve_path)
+            .await
+            .is_some_and(|access| access.perm().readwrite());
+        if !can_upgrade {
+            DuckFsErrorCode::Forbidden.respond(res);
+            return Ok(());
+        }
+        if self
+            .upgrading
+            .compare_exchange(
+                false,
+                true,
+                atomic::Ordering::AcqRel,
+                atomic::Ordering::Acquire,
+            )
+            .is_err()
+        {
+            respond_json(
+                res,
+                StatusCode::CONFLICT,
+                &serde_json::json!({ "error": "An upgrade is already in progress." }),
+                false,
+            )?;
+            return Ok(());
+        }
+        let result = update::upgrade_to_latest().await;
+        self.upgrading.store(false, atomic::Ordering::Release);
+        match result {
+            Ok(result) => {
+                respond_json(res, StatusCode::OK, &result, false)?;
+            }
+            Err(err) => {
+                respond_json(
+                    res,
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    &serde_json::json!({ "error": err.to_string() }),
+                    false,
+                )?;
+            }
+        }
+        Ok(())
     }
 
     async fn handle_tasks(

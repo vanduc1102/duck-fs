@@ -7,6 +7,7 @@ mod logger;
 mod noscript;
 mod server;
 mod tasks;
+mod update;
 mod utils;
 
 #[macro_use]

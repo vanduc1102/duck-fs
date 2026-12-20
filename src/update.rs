@@ -204,6 +204,11 @@ async fn download_asset(client: &reqwest::Client, asset: &GithubAsset) -> Result
 async fn extract_binary(archive: &[u8], asset: &GithubAsset) -> Result<(PathBuf, PathBuf)> {
     let temp_dir = std::env::temp_dir().join(format!("duck-fs-upgrade-{}", Uuid::new_v4()));
     fs::create_dir_all(&temp_dir).await?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&temp_dir, std::fs::Permissions::from_mode(0o700)).await?;
+    }
     let archive_path = temp_dir.join(&asset.name);
     fs::write(&archive_path, archive).await?;
 
@@ -261,49 +266,50 @@ async fn replace_current_binary_inner(binary: &Path) -> Result<()> {
         .and_then(|name| name.to_str())
         .unwrap_or("duck-fs");
     let staged = parent.join(format!(".{file_name}.upgrade-{}", Uuid::new_v4()));
-    fs::copy(binary, &staged).await.with_context(|| {
-        format!(
-            "Failed to write new binary next to {}",
-            current_exe.display()
-        )
-    })?;
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
-            .await
-            .context("Failed to make the new binary executable")?;
+    if let Err(err) = stage_binary(binary, &staged).await {
+        let _ = fs::remove_file(&staged).await;
+        if is_permission_denied(&err) {
+            return privileged_install(binary, &current_exe).await;
+        }
+        return Err(err).with_context(|| {
+            format!(
+                "Failed to write new binary next to {}",
+                current_exe.display()
+            )
+        });
     }
 
     #[cfg(unix)]
     {
         if let Err(err) = fs::rename(&staged, &current_exe).await {
             let _ = fs::remove_file(&staged).await;
-            return Err(err).with_context(|| {
-                format!(
-                    "Failed to replace {}; check that the install directory is writable",
-                    current_exe.display()
-                )
-            });
+            if is_permission_denied(&err) {
+                return privileged_install(binary, &current_exe).await;
+            }
+            return Err(err).with_context(|| permission_error_message(&current_exe));
         }
     }
 
     #[cfg(windows)]
     {
         let backup = parent.join(format!(".{file_name}.old-{}", Uuid::new_v4()));
-        fs::rename(&current_exe, &backup)
-            .await
-            .with_context(|| format!("Failed to move {} out of the way", current_exe.display()))?;
+        if let Err(err) = fs::rename(&current_exe, &backup).await {
+            let _ = fs::remove_file(&staged).await;
+            if is_permission_denied(&err) {
+                return privileged_install(binary, &current_exe).await;
+            }
+            return Err(err).with_context(|| {
+                format!("Failed to move {} out of the way", current_exe.display())
+            });
+        }
         if let Err(err) = fs::rename(&staged, &current_exe).await {
             let _ = fs::rename(&backup, &current_exe).await;
             let _ = fs::remove_file(&staged).await;
-            return Err(err).with_context(|| {
-                format!(
-                    "Failed to replace {}; check that the install directory is writable",
-                    current_exe.display()
-                )
-            });
+            if is_permission_denied(&err) {
+                return privileged_install(binary, &current_exe).await;
+            }
+            return Err(err).with_context(|| permission_error_message(&current_exe));
         }
         // The old executable is still running, so removing it may fail on
         // Windows. It is harmless to leave the hidden backup behind.
@@ -311,6 +317,112 @@ async fn replace_current_binary_inner(binary: &Path) -> Result<()> {
     }
 
     Ok(())
+}
+
+async fn stage_binary(source: &Path, staged: &Path) -> std::io::Result<()> {
+    fs::copy(source, staged).await?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(staged, std::fs::Permissions::from_mode(0o755)).await?;
+    }
+    Ok(())
+}
+
+fn is_permission_denied(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::PermissionDenied
+}
+
+fn permission_error_message(path: &Path) -> String {
+    format!(
+        "Permission denied updating {}. Make the install directory writable or run duck-fs with permission to replace its binary, then try again.",
+        path.display()
+    )
+}
+
+#[cfg(unix)]
+async fn privileged_install(source: &Path, destination: &Path) -> Result<()> {
+    // Passwordless sudo is the only non-interactive way to elevate on a
+    // headless server.
+    if run_install_command("sudo", &["-n"], source, destination).await {
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    if run_osascript_install(source, destination).await {
+        return Ok(());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let has_display =
+            std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+        if has_display && run_install_command("pkexec", &[], source, destination).await {
+            return Ok(());
+        }
+    }
+    bail!("{}", permission_error_message(destination));
+}
+
+#[cfg(not(unix))]
+async fn privileged_install(_source: &Path, destination: &Path) -> Result<()> {
+    bail!("{}", permission_error_message(destination))
+}
+
+#[cfg(unix)]
+async fn run_install_command(
+    program: &str,
+    prefix_args: &[&str],
+    source: &Path,
+    destination: &Path,
+) -> bool {
+    let mut command = tokio::process::Command::new(program);
+    command.args(prefix_args);
+    command
+        .arg("install")
+        .arg("-m")
+        .arg("0755")
+        .arg(source)
+        .arg(destination);
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    matches!(
+        tokio::time::timeout(Duration::from_secs(120), command.status()).await,
+        Ok(Ok(status)) if status.success()
+    )
+}
+
+#[cfg(target_os = "macos")]
+async fn run_osascript_install(source: &Path, destination: &Path) -> bool {
+    let install_command = format!(
+        "install -m 0755 {} {}",
+        shell_single_quote(&source.to_string_lossy()),
+        shell_single_quote(&destination.to_string_lossy())
+    );
+    let script = format!(
+        "do shell script {} with administrator privileges",
+        apple_script_quote(&install_command)
+    );
+    let mut command = tokio::process::Command::new("osascript");
+    command.arg("-e").arg(script);
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    matches!(
+        tokio::time::timeout(Duration::from_secs(120), command.status()).await,
+        Ok(Ok(status)) if status.success()
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn shell_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(target_os = "macos")]
+fn apple_script_quote(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 fn release_url(release: &GithubRelease) -> String {

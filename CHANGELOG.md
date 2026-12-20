@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.12] - 2026-12-20
+
+### Bug Fixes
+
+- Fixed self-upgrade failing with permission errors when duck-fs is installed in a directory not writable by the server user. Upgrades now fall back to elevated installation through passwordless `sudo -n`, the macOS administrator prompt, or Linux `pkexec` when available, and report a clear permission error otherwise.
+
 ## [1.0.11] - 2026-12-20
 
 ### Features

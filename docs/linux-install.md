@@ -37,7 +37,7 @@ Install a specific release or directory:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/improve-ui/scripts/install-linux.sh \
-  | sudo bash -s -- --version v1.0.11
+  | sudo bash -s -- --version v1.0.12
 ```
 
 ```sh
@@ -59,7 +59,7 @@ chmod +x install-linux.sh
 Choose the target matching your architecture. This example is for ARM64:
 
 ```sh
-VERSION=v1.0.11
+VERSION=v1.0.12
 TARGET=aarch64-unknown-linux-musl
 
 curl -fLO "https://github.com/vanduc1102/duck-fs/releases/download/${VERSION}/duck-fs-${VERSION}-${TARGET}.tar.gz"
@@ -77,8 +77,8 @@ duck-fs-<version>-<target>.tar.gz
 > If no release has been published yet, the release download will fail. Use Option 2 below, or as a maintainer publish a version tag to trigger the GitHub release workflow:
 >
 > ```sh
-> git tag v1.0.11
-> git push origin v1.0.11
+> git tag v1.0.12
+> git push origin v1.0.12
 > ```
 
 ## Option 2: Build and install directly from GitHub

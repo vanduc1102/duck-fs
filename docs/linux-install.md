@@ -2,8 +2,6 @@
 
 Duck-fs can be installed on Linux either from a prebuilt GitHub release binary or by compiling directly from the public GitHub repository.
 
-> The current UI/feature work is on the `improve-ui` branch. The `main` branch may be older until `improve-ui` is merged.
-
 ## Check your architecture
 
 ```sh
@@ -30,18 +28,18 @@ Prebuilt binaries are attached to GitHub Releases by the release workflow.
 The installer detects your Linux architecture, downloads the latest release, and installs it to `/usr/local/bin`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/improve-ui/scripts/install-linux.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/main/scripts/install-linux.sh | sudo bash
 ```
 
 Install a specific release or directory:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/improve-ui/scripts/install-linux.sh \
+curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/main/scripts/install-linux.sh \
   | sudo bash -s -- --version v1.0.12
 ```
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/improve-ui/scripts/install-linux.sh \
+curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/main/scripts/install-linux.sh \
   | bash -s -- --dir "$HOME/.local/bin"
 ```
 
@@ -49,7 +47,7 @@ Or download and inspect the script first:
 
 ```sh
 curl -fsSL -o install-linux.sh \
-  https://raw.githubusercontent.com/vanduc1102/duck-fs/improve-ui/scripts/install-linux.sh
+  https://raw.githubusercontent.com/vanduc1102/duck-fs/main/scripts/install-linux.sh
 chmod +x install-linux.sh
 ./install-linux.sh
 ```
@@ -99,7 +97,6 @@ source "$HOME/.cargo/env"
 
 cargo install \
   --git https://github.com/vanduc1102/duck-fs \
-  --branch improve-ui \
   --locked \
   --force
 
@@ -113,7 +110,6 @@ duck-fs --version
 sudo apk add --no-cache build-base git cargo rust
 cargo install \
   --git https://github.com/vanduc1102/duck-fs \
-  --branch improve-ui \
   --locked \
   --force
 ```
@@ -123,15 +119,9 @@ cargo install \
 If `git` is unavailable on the server:
 
 ```sh
-curl -fL https://github.com/vanduc1102/duck-fs/archive/refs/heads/improve-ui.tar.gz | tar -xz
-cd duck-fs-improve-ui
+curl -fL https://github.com/vanduc1102/duck-fs/archive/refs/heads/main.tar.gz | tar -xz
+cd duck-fs-main
 cargo install --path . --locked --force
-```
-
-After `improve-ui` is merged into `main`, the branch flag is no longer needed:
-
-```sh
-cargo install --git https://github.com/vanduc1102/duck-fs --locked --force
 ```
 
 ## Verify and run
@@ -314,12 +304,50 @@ sudo systemctl restart duck-fs
 
 ## Update / reinstall
 
+From the web UI, open the **About** modal (info icon in the topbar) and click **Upgrade to vX.Y.Z**. This downloads the latest platform release, replaces the binary on disk, and asks you to restart duck-fs.
+
+### Binary installer
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/main/scripts/install-linux.sh | sudo bash
+sudo systemctl restart duck-fs   # if running as a systemd service
+```
+
+### Cargo
+
 ```sh
 cargo install \
   --git https://github.com/vanduc1102/duck-fs \
-  --branch improve-ui \
   --locked \
   --force
 ```
 
-Or run the binary installer again to fetch the latest release.
+### Self-upgrade permissions
+
+The in-app upgrade needs write access to the directory containing the running binary. If duck-fs runs as an unprivileged systemd service with `NoNewPrivileges=true` and `ProtectSystem=strict`, `/usr/local/bin` is read-only and elevation cannot prompt for a password.
+
+For systemd deployments, keep the real binary in a directory owned by the `duck-fs` user and link `/usr/local/bin/duck-fs` to it:
+
+```sh
+sudo mkdir -p /opt/duck-fs
+sudo chown duck-fs:duck-fs /opt/duck-fs
+sudo install -m 0755 /usr/local/bin/duck-fs /opt/duck-fs/duck-fs
+sudo chown duck-fs:duck-fs /opt/duck-fs/duck-fs
+sudo ln -sfn /opt/duck-fs/duck-fs /usr/local/bin/duck-fs
+```
+
+Then update the systemd unit:
+
+```ini
+ExecStart=/opt/duck-fs/duck-fs --config /etc/duck-fs/config.yaml
+ReadWritePaths=/opt/duck-fs /srv/duck-fs
+```
+
+Reload and restart the service:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl restart duck-fs
+```
+
+Docker images should be updated by pulling a newer image tag instead of upgrading inside the container.

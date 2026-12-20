@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.10] - 2026-12-20
+
+### Features
+
+- Moved **New file** from the topbar into the item, multi-selection, and folder background context menus.
+- Replaced the topbar version label with an About modal showing the current and latest version, release notes link, and one-click self-upgrade to the latest GitHub release.
+
 ## [1.0.9] - 2026-12-20
 
 ### Bug Fixes

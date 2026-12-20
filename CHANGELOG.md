@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.11] - 2026-12-20
+
+### Features
+
+- Added optional regular expression find and replace to the single-item Rename dialog with live preview, capture groups, and `i`, `m`, `s`, `u` flags.
+- Added regular expression mode to bulk Rename Replace Text with live preview, validation, capture groups, and flags while keeping file extensions unchanged.
+
 ## [1.0.10] - 2026-12-20
 
 ### Features

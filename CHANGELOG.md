@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.13] - 2026-12-20
+
+### Documentation
+
+- Updated install instructions to use the `main` branch for `install-linux.sh` and cargo installs, removing outdated `improve-ui` references.
+- Documented the About-modal self-upgrade flow, restart requirement, and systemd permissions guidance for writable binary locations.
+
 ## [1.0.12] - 2026-12-20
 
 ### Bug Fixes

@@ -22,7 +22,7 @@ Environment:
   DUCK_FS_VERSION   Default release tag
 
 If no GitHub release is available yet, build from source instead:
-  cargo install --git https://github.com/vanduc1102/duck-fs --branch improve-ui --locked --force
+  cargo install --git https://github.com/vanduc1102/duck-fs --locked --force
 EOF
 }
 
@@ -91,7 +91,7 @@ if [[ -z "$VERSION" ]]; then
     VERSION=""
   fi
   if [[ -z "$VERSION" ]]; then
-    die "no published GitHub release found for ${REPO}. Build from source instead: cargo install --git https://github.com/${REPO} --branch improve-ui --locked --force"
+    die "no published GitHub release found for ${REPO}. Build from source instead: cargo install --git https://github.com/${REPO} --locked --force"
   fi
 fi
 [[ "$VERSION" == v* ]] || VERSION="v${VERSION}"
@@ -108,11 +108,11 @@ echo "Downloading: ${URL}"
 
 if command -v curl >/dev/null 2>&1; then
   if ! curl -fL --retry 3 -o "${TMP_DIR}/${ARCHIVE}" "$URL"; then
-    die "failed to download ${URL}. Check that release ${VERSION} has a ${TARGET} binary, or install from source: cargo install --git https://github.com/${REPO} --branch improve-ui --locked --force"
+    die "failed to download ${URL}. Check that release ${VERSION} has a ${TARGET} binary, or install from source: cargo install --git https://github.com/${REPO} --locked --force"
   fi
 elif command -v wget >/dev/null 2>&1; then
   if ! wget -O "${TMP_DIR}/${ARCHIVE}" "$URL"; then
-    die "failed to download ${URL}. Check that release ${VERSION} has a ${TARGET} binary, or install from source: cargo install --git https://github.com/${REPO} --branch improve-ui --locked --force"
+    die "failed to download ${URL}. Check that release ${VERSION} has a ${TARGET} binary, or install from source: cargo install --git https://github.com/${REPO} --locked --force"
   fi
 else
   die "curl or wget is required to download the release binary"

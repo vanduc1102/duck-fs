@@ -3151,12 +3151,101 @@ function setupRenameModal() {
     event.preventDefault();
     await submitRenameModal();
   });
+  document
+    .getElementById("renameRegexEnabled")
+    ?.addEventListener("change", () => {
+      syncRenameRegexFields();
+      applyRenameRegexPreview();
+    });
+  for (const id of [
+    "renameRegexFind",
+    "renameRegexFlags",
+    "renameRegexReplaceWith",
+  ]) {
+    document
+      .getElementById(id)
+      ?.addEventListener("input", applyRenameRegexPreview);
+  }
   modalEl.addEventListener("hidden.bs.modal", () => {
     if (renameInFlight) return;
     renameTarget = null;
+    resetRenameRegexFields();
     setRenameError("");
     resetRenameButtons();
   });
+}
+
+function compileRegexPattern(pattern, rawFlags) {
+  const flags = (rawFlags || "").trim();
+  for (const flag of flags) {
+    if (!"imsu".includes(flag)) {
+      return {
+        error: `Unsupported regex flag \`${flag}\`. Use i, m, s, or u.`,
+      };
+    }
+  }
+  if (new Set(flags).size !== flags.length) {
+    return { error: "Regex flags cannot contain duplicates." };
+  }
+  try {
+    return { regex: new RegExp(pattern, `${flags}g`) };
+  } catch (err) {
+    return { error: `Invalid regular expression: ${err.message}` };
+  }
+}
+
+function syncRenameRegexFields() {
+  const enabled = !!document.getElementById("renameRegexEnabled")?.checked;
+  document
+    .getElementById("renameRegexFields")
+    ?.classList.toggle("hidden", !enabled);
+  const input = document.getElementById("renameInput");
+  if (input) input.readOnly = enabled;
+}
+
+function resetRenameRegexFields() {
+  const setValue = (id, value) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el.type === "checkbox") el.checked = !!value;
+    else el.value = value;
+  };
+  setValue("renameRegexEnabled", false);
+  setValue("renameRegexFind", "");
+  setValue("renameRegexFlags", "");
+  setValue("renameRegexReplaceWith", "");
+  syncRenameRegexFields();
+}
+
+function computeRenameRegexResult(file) {
+  const find = document.getElementById("renameRegexFind")?.value || "";
+  const flags = document.getElementById("renameRegexFlags")?.value || "";
+  const replaceWith =
+    document.getElementById("renameRegexReplaceWith")?.value || "";
+  if (!find) {
+    return { emptyPattern: true, error: "Enter a regular expression to find." };
+  }
+  const compiled = compileRegexPattern(find, flags);
+  if (compiled.error) return { error: compiled.error };
+  return { name: file.name.replace(compiled.regex, replaceWith) };
+}
+
+function applyRenameRegexPreview() {
+  if (!document.getElementById("renameRegexEnabled")?.checked) return;
+  const file = DATA && DATA.paths ? DATA.paths[renameTarget] : null;
+  const input = document.getElementById("renameInput");
+  if (!file || !input) return;
+  const result = computeRenameRegexResult(file);
+  if (result.emptyPattern) {
+    setRenameError("");
+    return;
+  }
+  if (result.error) {
+    setRenameError(result.error);
+    return;
+  }
+  setRenameError("");
+  input.value = result.name;
 }
 
 function resetRenameButtons() {
@@ -3210,6 +3299,7 @@ function openRenameModal(index) {
   }
   renameTarget = index;
   renameInFlight = false;
+  resetRenameRegexFields();
   input.value = file.name;
   setRenameError("");
   resetRenameButtons();
@@ -3287,7 +3377,17 @@ async function submitRenameModal() {
     closeRenameModal();
     return;
   }
-  const newName = input.value;
+  let newName = input.value;
+  if (document.getElementById("renameRegexEnabled")?.checked) {
+    const result = computeRenameRegexResult(file);
+    if (result.error) {
+      setRenameError(result.error);
+      document.getElementById("renameRegexFind")?.focus();
+      return;
+    }
+    newName = result.name;
+    input.value = newName;
+  }
   const message = validateRenameName(file.name, newName);
   if (message) {
     setRenameError(message);
@@ -3350,16 +3450,30 @@ function syncBulkRenameModeFields() {
   for (const [value, id] of groups) {
     document.getElementById(id)?.classList.toggle("hidden", mode !== value);
   }
+  const useRegex = !!document.getElementById("bulkRenameRegex")?.checked;
+  document
+    .getElementById("bulkRenameRegexFlagsWrap")
+    ?.classList.toggle("hidden", !useRegex);
+  const hint = document.getElementById("bulkRenameReplaceHint");
+  if (hint) {
+    hint.textContent = useRegex
+      ? "Replaces all regex matches in the name. Supports capture groups like $1, $2, $&, and $$ for a literal $. File extensions stay unchanged."
+      : "Replaces all occurrences in the name. File extensions stay unchanged.";
+  }
 }
 
 function resetBulkRenameFields() {
   const setValue = (id, value) => {
     const el = document.getElementById(id);
-    if (el) el.value = value;
+    if (!el) return;
+    if (el.type === "checkbox") el.checked = !!value;
+    else el.value = value;
   };
   setValue("bulkRenameMode", "format");
   setValue("bulkRenameFind", "");
   setValue("bulkRenameReplaceWith", "");
+  setValue("bulkRenameRegex", false);
+  setValue("bulkRenameRegexFlags", "");
   setValue("bulkRenameAddText", "");
   setValue("bulkRenameAddPosition", "prefix");
   setValue("bulkRenamePattern", "{name} {n}");
@@ -3474,12 +3588,27 @@ function computeBulkRenamePlan() {
   let pattern = "";
   let find = "";
   let replaceWith = "";
+  let regex = null;
   let addText = "";
   let addPosition = "prefix";
   if (mode === "replace") {
     find = document.getElementById("bulkRenameFind")?.value || "";
     replaceWith = document.getElementById("bulkRenameReplaceWith")?.value || "";
-    if (!find) return { ok: false, error: "Enter text to find." };
+    const useRegex = !!document.getElementById("bulkRenameRegex")?.checked;
+    if (!find) {
+      return {
+        ok: false,
+        error: useRegex
+          ? "Enter a regular expression to find."
+          : "Enter text to find.",
+      };
+    }
+    if (useRegex) {
+      const flags = document.getElementById("bulkRenameRegexFlags")?.value || "";
+      const compiled = compileRegexPattern(find, flags);
+      if (compiled.error) return { ok: false, error: compiled.error };
+      regex = compiled.regex;
+    }
   } else if (mode === "add") {
     addText = document.getElementById("bulkRenameAddText")?.value || "";
     addPosition =
@@ -3511,7 +3640,12 @@ function computeBulkRenamePlan() {
     const { stem, ext } = splitBulkRenameName(file);
     let newName = oldName;
     if (mode === "replace") {
-      newName = stem.split(find).join(replaceWith) + ext;
+      if (regex) {
+        regex.lastIndex = 0;
+        newName = stem.replace(regex, replaceWith) + ext;
+      } else {
+        newName = stem.split(find).join(replaceWith) + ext;
+      }
     } else if (mode === "add") {
       newName =
         (addPosition === "prefix" ? addText + stem : stem + addText) + ext;

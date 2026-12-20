@@ -1121,6 +1121,14 @@ body.has-status-bar .main {
   font-size: 0.8rem;
 }
 
+.rename-regex-box {
+  background-color: var(--bs-tertiary-bg);
+}
+
+.bulk-rename-flags {
+  max-width: 7rem;
+}
+
 .bulk-rename-row {
   display: flex;
   align-items: baseline;

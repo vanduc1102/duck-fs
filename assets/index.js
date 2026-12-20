@@ -463,7 +463,7 @@ async function ready() {
   window.addEventListener("beforeunload", beforeUnloadHandler);
 
   addBreadcrumb(DATA.href, DATA.uri_prefix);
-  setupVersion();
+  setupAbout();
 
   if (DATA.kind === "Index") {
     document.title = `Index of ${DATA.href} - duck-fs`;
@@ -485,11 +485,231 @@ async function ready() {
   startTaskPolling();
 }
 
-function setupVersion() {
-  const el = document.getElementById("appVersion");
-  if (!el || !DATA.version) return;
-  el.textContent = `v${DATA.version}`;
-  el.title = `duck-fs v${DATA.version}`;
+let aboutCheckSeq = 0;
+let aboutLatestStatus = null;
+let aboutUpgradeInFlight = false;
+
+function setupAbout() {
+  const currentEl = document.getElementById("appVersion");
+  if (currentEl && DATA.version) currentEl.textContent = `v${DATA.version}`;
+  const aboutBtn = document.getElementById("aboutBtn");
+  const modalEl = document.getElementById("aboutModal");
+  const upgradeBtn = document.getElementById("aboutUpgradeBtn");
+  if (!modalEl || !upgradeBtn) {
+    aboutBtn?.addEventListener("click", () => {
+      alert(`duck-fs v${DATA.version || ""}`);
+    });
+    return;
+  }
+  aboutBtn?.addEventListener("click", openAboutModal);
+  upgradeBtn.addEventListener("click", upgradeAboutApplication);
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    if (!aboutUpgradeInFlight) resetAboutModal();
+  });
+}
+
+function aboutUrl(path) {
+  return `${DATA.uri_prefix}__duck-fs__/${path}`;
+}
+
+function openAboutModal() {
+  const modalEl = document.getElementById("aboutModal");
+  if (!modalEl || !window.bootstrap?.Modal) {
+    alert(`duck-fs v${DATA.version || ""}`);
+    return;
+  }
+  const modal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+  if (!aboutUpgradeInFlight) {
+    resetAboutModal();
+    modal.show();
+    loadAboutVersionInfo();
+  } else {
+    modal.show();
+  }
+}
+
+function resetAboutModal() {
+  aboutCheckSeq++;
+  aboutLatestStatus = null;
+  setAboutError("");
+  setAboutStatus("");
+  const latestEl = document.getElementById("aboutLatestVersion");
+  if (latestEl) latestEl.textContent = "Checking…";
+  const upgradeBtn = document.getElementById("aboutUpgradeBtn");
+  if (upgradeBtn) {
+    upgradeBtn.disabled = true;
+    upgradeBtn.textContent = "Upgrade";
+  }
+  const currentEl = document.getElementById("appVersion");
+  if (currentEl && DATA.version) currentEl.textContent = `v${DATA.version}`;
+}
+
+function setAboutError(message) {
+  const el = document.getElementById("aboutError");
+  if (!el) return;
+  el.textContent = message || "";
+  el.classList.toggle("hidden", !message);
+}
+
+function setAboutStatus(message, variant = "") {
+  const el = document.getElementById("aboutStatus");
+  if (!el) return;
+  el.textContent = message || "";
+  el.classList.toggle("hidden", !message);
+  el.classList.remove("text-success", "text-secondary", "text-danger");
+  if (variant) el.classList.add(`text-${variant}`);
+}
+
+async function readJsonResponse(res) {
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {}
+  if (!res.ok) {
+    const message =
+      data?.error ||
+      data?.message ||
+      text ||
+      `Request failed with status ${res.status}`;
+    const err = new Error(message);
+    err.code = res.headers.get("x-duck-fs-error-code");
+    throw err;
+  }
+  return data || {};
+}
+
+async function loadAboutVersionInfo() {
+  const seq = ++aboutCheckSeq;
+  const latestEl = document.getElementById("aboutLatestVersion");
+  const upgradeBtn = document.getElementById("aboutUpgradeBtn");
+  setAboutError("");
+  setAboutStatus("");
+  if (latestEl) latestEl.textContent = "Checking…";
+  if (upgradeBtn) {
+    upgradeBtn.disabled = true;
+    upgradeBtn.textContent = "Upgrade";
+  }
+  try {
+    const res = await fetch(aboutUrl("version"));
+    const data = await readJsonResponse(res);
+    if (seq !== aboutCheckSeq) return;
+    applyAboutUpdateStatus(data);
+  } catch (err) {
+    if (seq !== aboutCheckSeq) return;
+    if (latestEl) latestEl.textContent = "Unavailable";
+    if (upgradeBtn) {
+      upgradeBtn.disabled = true;
+      upgradeBtn.textContent = "Upgrade";
+    }
+    setAboutError(`Could not check for updates: ${err.message}`);
+  }
+}
+
+function applyAboutUpdateStatus(data) {
+  aboutLatestStatus = data;
+  const latestEl = document.getElementById("aboutLatestVersion");
+  const upgradeBtn = document.getElementById("aboutUpgradeBtn");
+  const currentEl = document.getElementById("appVersion");
+  const releaseLink = document.getElementById("aboutReleaseLink");
+  if (data.current_version && currentEl) {
+    currentEl.textContent = `v${data.current_version}`;
+  }
+  if (data.release_url && releaseLink) releaseLink.href = data.release_url;
+  if (!data.latest_version) {
+    if (latestEl) latestEl.textContent = "Unavailable";
+    if (upgradeBtn) {
+      upgradeBtn.disabled = true;
+      upgradeBtn.textContent = "Upgrade";
+    }
+    setAboutError(data.error || "Could not check for updates.");
+    return;
+  }
+  if (latestEl) latestEl.textContent = `v${data.latest_version}`;
+  if (!data.update_available) {
+    setAboutStatus("You are running the latest version.", "success");
+    if (upgradeBtn) {
+      upgradeBtn.disabled = true;
+      upgradeBtn.textContent = "Up to date";
+    }
+    return;
+  }
+  if (!data.can_upgrade) {
+    setAboutError(
+      data.error || "Self-upgrade is not available for this build.",
+    );
+    if (upgradeBtn) {
+      upgradeBtn.disabled = true;
+      upgradeBtn.textContent = "Upgrade unavailable";
+    }
+    return;
+  }
+  setAboutStatus(`Version v${data.latest_version} is available.`, "secondary");
+  if (upgradeBtn) {
+    upgradeBtn.disabled = false;
+    upgradeBtn.textContent = `Upgrade to v${data.latest_version}`;
+  }
+}
+
+function setAboutDismissDisabled(disabled) {
+  const closeBtn = document.getElementById("aboutCloseBtn");
+  if (closeBtn) closeBtn.disabled = disabled;
+  document
+    .querySelectorAll("#aboutModal [data-bs-dismiss='modal']")
+    .forEach((el) => {
+      if (el.id !== "aboutCloseBtn") el.disabled = disabled;
+    });
+}
+
+async function upgradeAboutApplication() {
+  if (aboutUpgradeInFlight) return;
+  aboutUpgradeInFlight = true;
+  setAboutError("");
+  setAboutStatus("");
+  const upgradeBtn = document.getElementById("aboutUpgradeBtn");
+  if (upgradeBtn) {
+    upgradeBtn.disabled = true;
+    upgradeBtn.textContent = "Upgrading…";
+  }
+  setAboutDismissDisabled(true);
+  try {
+    await checkAuth();
+    const res = await fetch(aboutUrl("upgrade"), { method: "POST" });
+    const data = await readJsonResponse(res);
+    if (data.status === "up-to-date") {
+      if (data.version) {
+        const latestEl = document.getElementById("aboutLatestVersion");
+        if (latestEl) latestEl.textContent = `v${data.version}`;
+      }
+      setAboutStatus("You are already running the latest version.", "success");
+      if (upgradeBtn) upgradeBtn.textContent = "Up to date";
+    } else {
+      const nextVersion = String(data.version || "").replace(/^v/i, "");
+      const currentVersion = data.current_version || DATA.version;
+      const currentEl = document.getElementById("appVersion");
+      if (currentVersion && currentEl) {
+        currentEl.textContent = `v${currentVersion}`;
+      }
+      setAboutStatus(
+        `Upgraded to v${nextVersion}. Restart duck-fs to use the new version.`,
+        "success",
+      );
+      if (upgradeBtn) {
+        upgradeBtn.disabled = true;
+        upgradeBtn.textContent = "Restart required";
+      }
+      aboutLatestStatus = null;
+    }
+  } catch (err) {
+    setAboutError(`Upgrade failed: ${err.message}`);
+    if (upgradeBtn) {
+      upgradeBtn.disabled = false;
+      upgradeBtn.textContent = "Retry upgrade";
+    }
+  } finally {
+    aboutUpgradeInFlight = false;
+    setAboutDismissDisabled(false);
+  }
 }
 
 function setupThemeWatcher() {
@@ -1513,6 +1733,10 @@ function itemContextMenuHtml(index) {
         ? "Create a new folder in this folder"
         : "New folder is unavailable in this folder",
     }),
+    contextMenuItem("new-file", ICONS.newFile, "New file", {
+      disabled: !canWrite,
+      title: canWrite ? "New file" : "New file is unavailable in this folder",
+    }),
   );
   parts.push(contextMenuSeparator());
   parts.push(
@@ -1606,6 +1830,10 @@ function selectionContextMenuHtml(index) {
       title: canWrite
         ? "Create a new folder in this folder"
         : "New folder is unavailable in this folder",
+    }),
+    contextMenuItem("new-file", ICONS.newFile, "New file", {
+      disabled: !canWrite,
+      title: canWrite ? "New file" : "New file is unavailable in this folder",
     }),
   );
   const groupLabel =
@@ -2021,7 +2249,6 @@ async function setupIndexPage() {
   setupIndexDownload();
   setupUploadFile();
   setupNewFolder();
-  setupNewFile();
   setupCleanup();
   if (DATA.allow_upload) {
     setupDropzone();
@@ -2561,18 +2788,6 @@ function promptNewFolderWithSelection() {
     return;
   }
   createFolderWithSelection(name, entries);
-}
-
-function setupNewFile() {
-  const $newFile = document.querySelector(".new-file");
-  $newFile.classList.remove("hidden");
-  const enabled = !!DATA.allow_upload;
-  $newFile.disabled = !enabled;
-  $newFile.title = enabled
-    ? "New File"
-    : "New file is unavailable in this folder";
-  if (!enabled) return;
-  $newFile.addEventListener("click", promptNewFile);
 }
 
 function promptNewFile() {

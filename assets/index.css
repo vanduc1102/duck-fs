@@ -162,12 +162,34 @@ svg {
   white-space: nowrap;
 }
 
-.app-version {
+.about-brand {
+  margin-bottom: 0.85rem;
+  text-align: center;
+}
+
+.about-brand-name {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.about-brand-desc {
   color: var(--bs-secondary-color);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  user-select: all;
+  font-size: 0.8rem;
+}
+
+.about-status {
+  padding: 0.45rem 0.55rem;
+  background-color: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.about-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  text-decoration: none;
 }
 
 /* Severity palette for toolbar and bulk action buttons */

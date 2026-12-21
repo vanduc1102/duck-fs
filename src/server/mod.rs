@@ -28,8 +28,8 @@ use hyper::body::Frame;
 use hyper::{
     body::Incoming,
     header::{
-        HeaderValue, AUTHORIZATION, CONNECTION, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
-        CONTENT_TYPE, RANGE,
+        HeaderValue, ACCEPT_ENCODING, AUTHORIZATION, CONNECTION, CONTENT_DISPOSITION,
+        CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE,
     },
     Method, StatusCode, Uri,
 };
@@ -54,6 +54,7 @@ use uuid::Uuid;
 use walkdir::{DirEntry, WalkDir};
 use xml::escape::escape_str_pcdata;
 
+mod compression;
 mod files;
 mod helpers;
 mod listing;
@@ -62,6 +63,7 @@ mod paths;
 mod tasks_api;
 mod webdav;
 
+use compression::*;
 use helpers::*;
 use locks::*;
 
@@ -136,6 +138,8 @@ impl Server {
         let uri = req.uri().clone();
         let assets_prefix = &self.assets_prefix;
         let enable_cors = self.args.enable_cors;
+        let accept_encoding = req.headers().get(ACCEPT_ENCODING).cloned();
+        let request_has_range = req.headers().contains_key(RANGE);
         let mut http_log_data = self.args.http_logger.data(&req);
         if let Some(addr) = addr {
             http_log_data.insert("remote_addr".to_string(), addr.ip().to_string());
@@ -160,6 +164,10 @@ impl Server {
                 res
             }
         };
+
+        if !self.args.no_compress {
+            compress_response(accept_encoding.as_ref(), request_has_range, &mut res);
+        }
 
         if enable_cors {
             add_cors(&mut res);

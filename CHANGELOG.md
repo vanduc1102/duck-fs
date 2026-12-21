@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.14] - 2026-12-21
+
+### Bug Fixes
+
+- Fixed background copy/move tasks failing on SMB/NFS network mounts where files are presented with a mapped owner/group different from the duck-fs process user. Rsync no longer preserves owner, group, permissions, or directory times (contents and symlinks only), consistent with the internal copy engine's best-effort handling of metadata. This prevents `EPERM` failures from rejected metadata operations and from temporary-file creation being locked out of newly created directories on such filesystems.
+- Copy/move tasks now probe the destination directory for writability before transferring any data. Unwritable destinations fail immediately with a clear `destination directory ... is not writable` error, instead of being discovered partway through a potentially long-running transfer.
+
 ## [1.0.13] - 2026-12-20
 
 ### Documentation

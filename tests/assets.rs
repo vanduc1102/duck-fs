@@ -14,12 +14,12 @@ fn assets(server: TestServer) -> Result<(), Error> {
     let index_css = format!("/__duck-fs_v{ver}__/index.css");
     let bootstrap_css = format!("/__duck-fs_v{ver}__/bootstrap.min.css");
     let bootstrap_js = format!("/__duck-fs_v{ver}__/bootstrap.bundle.min.js");
-    let favicon_ico = format!("/__duck-fs_v{ver}__/favicon.ico");
+    let favicon_svg = format!("/__duck-fs_v{ver}__/favicon.svg");
     let text = resp.text()?;
     println!("{text}");
     assert!(text.contains(&format!(r#"href="{index_css}""#)));
     assert!(text.contains(&format!(r#"href="{bootstrap_css}""#)));
-    assert!(text.contains(&format!(r#"href="{favicon_ico}""#)));
+    assert!(text.contains(&format!(r#"href="{favicon_svg}""#)));
     assert!(text.contains(&format!(r#"src="{bootstrap_js}""#)));
     assert!(text.contains(&format!(r#"src="{index_js}""#)));
     Ok(())
@@ -169,6 +169,43 @@ fn head_asset_ico(server: TestServer) -> Result<(), Error> {
 }
 
 #[rstest]
+fn asset_svg(server: TestServer) -> Result<(), Error> {
+    let url = format!(
+        "{}__duck-fs_v{}__/favicon.svg",
+        server.url(),
+        env!("CARGO_PKG_VERSION")
+    );
+    let resp = reqwest::blocking::get(url)?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.headers().get("content-type").unwrap(), "image/svg+xml");
+    assert!(resp.text()?.contains("duck-body-grad"));
+    Ok(())
+}
+
+#[rstest]
+fn head_asset_svg(server: TestServer) -> Result<(), Error> {
+    let url = format!(
+        "{}__duck-fs_v{}__/favicon.svg",
+        server.url(),
+        env!("CARGO_PKG_VERSION")
+    );
+    let len = reqwest::blocking::get(&url)?.bytes()?.len();
+    let resp = fetch!(b"HEAD", &url).send()?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.headers().get("content-type").unwrap(), "image/svg+xml");
+    assert_eq!(
+        resp.headers()
+            .get("content-length")
+            .unwrap()
+            .to_str()?
+            .parse::<usize>()?,
+        len
+    );
+    assert_eq!(resp.text()?, "");
+    Ok(())
+}
+
+#[rstest]
 fn head_asset_missing(server: TestServer) -> Result<(), Error> {
     let url = format!(
         "{}__duck-fs_v{}__/not-found.js",
@@ -220,11 +257,11 @@ fn assets_with_prefix(#[with(&["--path-prefix", "xyz"])] server: TestServer) -> 
     let index_css = format!("/xyz/__duck-fs_v{ver}__/index.css");
     let bootstrap_css = format!("/xyz/__duck-fs_v{ver}__/bootstrap.min.css");
     let bootstrap_js = format!("/xyz/__duck-fs_v{ver}__/bootstrap.bundle.min.js");
-    let favicon_ico = format!("/xyz/__duck-fs_v{ver}__/favicon.ico");
+    let favicon_svg = format!("/xyz/__duck-fs_v{ver}__/favicon.svg");
     let text = resp.text()?;
     assert!(text.contains(&format!(r#"href="{index_css}""#)));
     assert!(text.contains(&format!(r#"href="{bootstrap_css}""#)));
-    assert!(text.contains(&format!(r#"href="{favicon_ico}""#)));
+    assert!(text.contains(&format!(r#"href="{favicon_svg}""#)));
     assert!(text.contains(&format!(r#"src="{bootstrap_js}""#)));
     assert!(text.contains(&format!(r#"src="{index_js}""#)));
     Ok(())

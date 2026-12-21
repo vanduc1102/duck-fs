@@ -70,6 +70,7 @@ const INDEX_JS: &str = include_str!("../../assets/index.js");
 const BOOTSTRAP_CSS: &str = include_str!("../../assets/bootstrap.min.css");
 const BOOTSTRAP_JS: &str = include_str!("../../assets/bootstrap.bundle.min.js");
 const FAVICON_ICO: &[u8] = include_bytes!("../../assets/favicon.ico");
+const FAVICON_SVG: &[u8] = include_bytes!("../../assets/favicon.svg");
 const INDEX_NAME: &str = "index.html";
 const BUF_SIZE: usize = 65536;
 const EDITABLE_TEXT_MAX_SIZE: u64 = 4194304; // 4M

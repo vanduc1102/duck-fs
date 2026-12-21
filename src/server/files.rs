@@ -164,6 +164,15 @@ impl Server {
                             *res.body_mut() = body_full(FAVICON_ICO);
                         }
                     }
+                    "favicon.svg" => {
+                        res.headers_mut()
+                            .insert("content-type", HeaderValue::from_static("image/svg+xml"));
+                        res.headers_mut()
+                            .typed_insert(ContentLength(FAVICON_SVG.len() as u64));
+                        if !head_only {
+                            *res.body_mut() = body_full(FAVICON_SVG);
+                        }
+                    }
                     _ => {
                         status_not_found(res);
                     }

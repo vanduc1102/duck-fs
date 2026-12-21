@@ -1,0 +1,618 @@
+use super::helpers::*;
+use super::*;
+
+impl Server {
+    pub(super) async fn handle_ls_dir(
+        &self,
+        path: &Path,
+        exist: bool,
+        query_params: &HashMap<String, String>,
+        head_only: bool,
+        user: Option<String>,
+        access_paths: AccessPaths,
+        res: &mut Response,
+    ) -> Result<()> {
+        let mut paths = vec![];
+        if !head_only && exist {
+            paths = match self
+                .list_dir(path, path, &access_paths, user.as_deref())
+                .await
+            {
+                Ok(paths) => paths,
+                Err(_) => {
+                    DuckFsErrorCode::InternalError.respond(res);
+                    return Ok(());
+                }
+            }
+        };
+        self.send_index(
+            path,
+            paths,
+            exist,
+            query_params,
+            head_only,
+            user,
+            access_paths,
+            res,
+        )
+        .await
+    }
+
+    pub(super) async fn handle_search_dir(
+        &self,
+        path: &Path,
+        query_params: &HashMap<String, String>,
+        head_only: bool,
+        user: Option<String>,
+        access_paths: AccessPaths,
+        res: &mut Response,
+    ) -> Result<()> {
+        let mut paths: Vec<PathItem> = vec![];
+        let search = query_params
+            .get("q")
+            .ok_or_else(|| anyhow!("invalid q"))?
+            .to_lowercase();
+        if search.is_empty() {
+            return self
+                .handle_ls_dir(path, true, query_params, head_only, user, access_paths, res)
+                .await;
+        }
+
+        if !head_only {
+            let path_buf = path.to_path_buf();
+            let hidden = Arc::new(self.args.hidden.to_vec());
+            let search = search.clone();
+            let prefix = self.relative_parts(path);
+
+            let search_paths = tokio::spawn(collect_dir_entries(
+                access_paths.clone(),
+                self.running.clone(),
+                path_buf,
+                hidden,
+                self.args.allow_symlink,
+                self.args.serve_path.clone(),
+                self.args.auth.clone(),
+                user.clone(),
+                move |x| get_file_name(x.path()).to_lowercase().contains(&search),
+            ))
+            .await?;
+
+            for search_path in search_paths.into_iter() {
+                let Ok(Some(mut item)) = self.to_pathitem(search_path.as_path(), path).await else {
+                    continue;
+                };
+                let Some(access) = self
+                    .entry_access(
+                        &access_paths,
+                        &search_path,
+                        &item.name,
+                        &prefix,
+                        user.as_deref(),
+                    )
+                    .await
+                else {
+                    continue;
+                };
+                self.set_item_access(&mut item, access);
+                paths.push(item);
+            }
+        }
+        self.send_index(
+            path,
+            paths,
+            true,
+            query_params,
+            head_only,
+            user,
+            access_paths,
+            res,
+        )
+        .await
+    }
+
+    pub(super) async fn handle_zip_dir(
+        &self,
+        path: &Path,
+        head_only: bool,
+        user: Option<String>,
+        access_paths: AccessPaths,
+        res: &mut Response,
+    ) -> Result<()> {
+        let (mut writer, reader) = tokio::io::duplex(BUF_SIZE);
+        let filename = try_get_file_name(path)?;
+        set_content_disposition(res, false, &format!("{filename}.zip"))?;
+        res.headers_mut()
+            .insert("content-type", HeaderValue::from_static("application/zip"));
+        if head_only {
+            return Ok(());
+        }
+        let path = path.to_owned();
+        let hidden = self.args.hidden.clone();
+        let running = self.running.clone();
+        let compression = self.args.compress.to_compression();
+        let follow_symlinks = self.args.allow_symlink;
+        let serve_path = self.args.serve_path.clone();
+        let auth = self.args.auth.clone();
+        tokio::spawn(async move {
+            if let Err(e) = zip_dir(
+                &mut writer,
+                &path,
+                access_paths,
+                &hidden,
+                compression,
+                follow_symlinks,
+                serve_path,
+                auth,
+                user,
+                running,
+            )
+            .await
+            {
+                error!("Failed to zip {}, {e}", path.display());
+            }
+        });
+        let reader_stream = ReaderStream::with_capacity(reader, BUF_SIZE);
+        let stream_body = StreamBody::new(
+            reader_stream
+                .map_ok(Frame::data)
+                .map_err(|err| anyhow!("{err}")),
+        );
+        let boxed_body = stream_body.boxed();
+        *res.body_mut() = boxed_body;
+        Ok(())
+    }
+
+    pub(super) async fn handle_render_index(
+        &self,
+        path: &Path,
+        query_params: &HashMap<String, String>,
+        headers: &HeaderMap<HeaderValue>,
+        head_only: bool,
+        user: Option<String>,
+        access_paths: AccessPaths,
+        res: &mut Response,
+    ) -> Result<()> {
+        let index_path = path.join(INDEX_NAME);
+        let index_readable = if fs::metadata(&index_path)
+            .await
+            .ok()
+            .map(|v| v.is_file())
+            .unwrap_or_default()
+        {
+            let prefix = self.relative_parts(path);
+            let access = access_paths
+                .entry_access(INDEX_NAME, &prefix, Some(&self.args.serve_path))
+                .await;
+            let index_rel = self.relative_parts(&index_path).join("/");
+            !access.perm.indexonly()
+                && !self.guard_root_contained(&index_path).await
+                && self
+                    .args
+                    .auth
+                    .can_access(
+                        user.as_deref(),
+                        &index_rel,
+                        &Method::GET,
+                        &self.args.serve_path,
+                    )
+                    .await
+        } else {
+            false
+        };
+        if index_readable {
+            self.handle_send_file(&index_path, headers, head_only, res)
+                .await?;
+        } else if self.args.render_try_index {
+            self.handle_ls_dir(path, true, query_params, head_only, user, access_paths, res)
+                .await?;
+        } else {
+            self.handle_not_found(query_params, head_only, res).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn handle_file_json(
+        &self,
+        path: &Path,
+        head_only: bool,
+        access_paths: &AccessPaths,
+        user: Option<&str>,
+        res: &mut Response,
+    ) -> Result<()> {
+        let mut pathitem = match self.to_pathitem(path, &self.args.serve_path).await? {
+            Some(v) => v,
+            None => {
+                status_not_found(res);
+                return Ok(());
+            }
+        };
+        let readwrite = access_paths.perm().readwrite() && self.path_readwrite(path, user).await;
+        self.set_item_access(
+            &mut pathitem,
+            EntryAccess {
+                perm: if readwrite {
+                    access_paths.perm()
+                } else {
+                    AccessPerm::ReadOnly
+                },
+                restricted: false,
+            },
+        );
+        let output = serde_json::to_string_pretty(&pathitem)?;
+        res.headers_mut()
+            .typed_insert(ContentType::from(mime_guess::mime::APPLICATION_JSON));
+        res.headers_mut()
+            .typed_insert(ContentLength(output.len() as u64));
+        if head_only {
+            return Ok(());
+        }
+        *res.body_mut() = body_full(output);
+        Ok(())
+    }
+
+    pub(super) async fn handle_render_spa(
+        &self,
+        path: &Path,
+        query_params: &HashMap<String, String>,
+        headers: &HeaderMap<HeaderValue>,
+        head_only: bool,
+        user: Option<String>,
+        res: &mut Response,
+    ) -> Result<()> {
+        if path.extension().is_none() {
+            let index_path = self.args.serve_path.join(INDEX_NAME);
+            if self
+                .args
+                .auth
+                .can_read(user.as_deref(), INDEX_NAME, &self.args.serve_path)
+                .await
+                && !self.guard_root_contained(&index_path).await
+            {
+                self.handle_send_file(&index_path, headers, head_only, res)
+                    .await?;
+                return Ok(());
+            }
+        }
+        self.handle_not_found(query_params, head_only, res).await?;
+        Ok(())
+    }
+
+    pub(super) async fn handle_not_found(
+        &self,
+        query_params: &HashMap<String, String>,
+        head_only: bool,
+        res: &mut Response,
+    ) -> Result<()> {
+        if let Some(error_page) = &self.args.error_page {
+            if !has_query_flag(query_params, "noscript") {
+                self.handle_send_error_page(error_page, head_only, res)
+                    .await?;
+                *res.status_mut() = StatusCode::NOT_FOUND;
+                return Ok(());
+            }
+        }
+        status_not_found(res);
+        Ok(())
+    }
+
+    pub(super) async fn handle_send_error_page(
+        &self,
+        path: &Path,
+        head_only: bool,
+        res: &mut Response,
+    ) -> Result<()> {
+        let html = fs::read_to_string(path).await?;
+        let output = self.render_html(&html);
+        res.headers_mut()
+            .typed_insert(ContentType::from(mime_guess::mime::TEXT_HTML_UTF_8));
+        res.headers_mut()
+            .typed_insert(ContentLength(output.len() as u64));
+        res.headers_mut()
+            .typed_insert(CacheControl::new().with_no_cache());
+        res.headers_mut().insert(
+            "x-content-type-options",
+            HeaderValue::from_static("nosniff"),
+        );
+        if head_only {
+            return Ok(());
+        }
+        *res.body_mut() = body_full(output);
+        Ok(())
+    }
+
+    pub(super) fn render_html(&self, html: &str) -> String {
+        html.replace(
+            "__ASSETS_PREFIX__",
+            &format!("{}{}", self.args.uri_prefix, self.assets_prefix),
+        )
+        .replace("__PATH_PREFIX__", &self.args.uri_prefix)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn send_index(
+        &self,
+        path: &Path,
+        mut paths: Vec<PathItem>,
+        exist: bool,
+        query_params: &HashMap<String, String>,
+        head_only: bool,
+        user: Option<String>,
+        access_paths: AccessPaths,
+        res: &mut Response,
+    ) -> Result<()> {
+        if let Some(sort) = query_params.get("sort") {
+            if sort == "name" {
+                paths.sort_by(|v1, v2| v1.sort_by_name(v2))
+            } else if sort == "mtime" {
+                paths.sort_by(|v1, v2| v1.sort_by_mtime(v2))
+            } else if sort == "size" {
+                paths.sort_by(|v1, v2| v1.sort_by_size(v2))
+            }
+            if query_params
+                .get("order")
+                .map(|v| v == "desc")
+                .unwrap_or_default()
+            {
+                paths.reverse();
+                // keep directories grouped on top, in reverse order within the group
+                paths.sort_by_key(|v| !v.path_type.is_dir());
+            }
+        } else {
+            paths.sort_by(|v1, v2| v1.sort_by_name(v2))
+        }
+        if has_query_flag(query_params, "simple") {
+            let output = paths
+                .into_iter()
+                .map(|v| {
+                    let displayname = escape_str_pcdata(&v.name);
+                    if v.is_dir() {
+                        format!("{}/\n", displayname)
+                    } else {
+                        format!("{}\n", displayname)
+                    }
+                })
+                .collect::<Vec<String>>()
+                .join("");
+            res.headers_mut()
+                .typed_insert(ContentType::from(mime_guess::mime::TEXT_HTML_UTF_8));
+            res.headers_mut()
+                .typed_insert(ContentLength(output.len() as u64));
+            *res.body_mut() = body_full(output);
+            if head_only {
+                return Ok(());
+            }
+            return Ok(());
+        }
+        let href = format!(
+            "/{}",
+            normalize_path(path.strip_prefix(&self.args.serve_path)?)
+        );
+        let readwrite =
+            access_paths.perm().readwrite() && self.path_readwrite(path, user.as_deref()).await;
+        let data = IndexData {
+            kind: DataKind::Index,
+            href,
+            uri_prefix: self.args.uri_prefix.clone(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            allow_upload: self.args.allow_upload && readwrite,
+            allow_delete: self.args.allow_delete && readwrite,
+            allow_search: self.args.allow_search,
+            allow_archive: self.args.allow_archive,
+            dir_exists: exist,
+            auth: self.args.auth.has_users(),
+            user,
+            paths,
+        };
+        let output = if has_query_flag(query_params, "json") {
+            res.headers_mut()
+                .typed_insert(ContentType::from(mime_guess::mime::APPLICATION_JSON));
+            serde_json::to_string_pretty(&data)?
+        } else if has_query_flag(query_params, "noscript") {
+            res.headers_mut()
+                .typed_insert(ContentType::from(mime_guess::mime::TEXT_HTML_UTF_8));
+            generate_noscript_html(&data)?
+        } else {
+            res.headers_mut()
+                .typed_insert(ContentType::from(mime_guess::mime::TEXT_HTML_UTF_8));
+
+            let index_data = STANDARD.encode(serde_json::to_string(&data)?);
+            self.render_html(&self.html)
+                .replace("__INDEX_DATA__", &index_data)
+        };
+        res.headers_mut()
+            .typed_insert(ContentLength(output.len() as u64));
+        res.headers_mut()
+            .typed_insert(CacheControl::new().with_no_cache());
+        res.headers_mut().insert(
+            "x-content-type-options",
+            HeaderValue::from_static("nosniff"),
+        );
+        if head_only {
+            return Ok(());
+        }
+        *res.body_mut() = body_full(output);
+        Ok(())
+    }
+
+    pub(super) async fn list_dir(
+        &self,
+        entry_path: &Path,
+        base_path: &Path,
+        access_paths: &AccessPaths,
+        user: Option<&str>,
+    ) -> Result<Vec<PathItem>> {
+        let mut paths: Vec<PathItem> = vec![];
+        let prefix = self.relative_parts(entry_path);
+        if access_paths.perm().indexonly() {
+            for name in access_paths.child_names() {
+                let entry_path = entry_path.join(name);
+                self.add_pathitem(
+                    &mut paths,
+                    base_path,
+                    &entry_path,
+                    access_paths,
+                    &prefix,
+                    user,
+                )
+                .await;
+            }
+        } else {
+            let mut rd = fs::read_dir(entry_path).await?;
+            while let Ok(Some(entry)) = rd.next_entry().await {
+                let entry_path = entry.path();
+                self.add_pathitem(
+                    &mut paths,
+                    base_path,
+                    &entry_path,
+                    access_paths,
+                    &prefix,
+                    user,
+                )
+                .await;
+            }
+        }
+        Ok(paths)
+    }
+
+    pub(super) async fn add_pathitem(
+        &self,
+        paths: &mut Vec<PathItem>,
+        base_path: &Path,
+        entry_path: &Path,
+        access_paths: &AccessPaths,
+        prefix: &[&str],
+        user: Option<&str>,
+    ) {
+        let base_name = get_file_name(entry_path);
+        if let Ok(Some(mut item)) = self.to_pathitem(entry_path, base_path).await {
+            if is_hidden(&self.args.hidden, base_name, item.is_dir()) {
+                return;
+            }
+            let Some(access) = self
+                .entry_access(access_paths, entry_path, base_name, prefix, user)
+                .await
+            else {
+                return;
+            };
+            self.set_item_access(&mut item, access);
+            paths.push(item);
+        }
+    }
+
+    /// Resolve the displayed access of an entry from the request path, then
+    /// from its canonical target when the entry is reached through a link.
+    ///
+    /// Returns `None` when the target is not readable, so listings and search
+    /// results hide the same entries.
+    pub(super) async fn entry_access(
+        &self,
+        access_paths: &AccessPaths,
+        entry_path: &Path,
+        entry_name: &str,
+        prefix: &[&str],
+        user: Option<&str>,
+    ) -> Option<EntryAccess> {
+        let mut access = access_paths
+            .entry_access(entry_name, prefix, Some(&self.args.serve_path))
+            .await;
+        if self.args.auth.has_rules() && self.path_resolves_elsewhere(entry_path).await {
+            // The entry is reached through a link, either as the entry itself
+            // or as a parent component. Check the canonical target so a
+            // listing cannot expose entries the target rule denies.
+            if !self.path_can_access(entry_path, &Method::GET, user).await {
+                return None;
+            }
+            // Display permission follows both the request path and the
+            // canonical target, so write controls are not advertised for
+            // entries that the target rule makes read-only.
+            if access.perm.readwrite() && !self.path_readwrite(entry_path, user).await {
+                access.perm = AccessPerm::ReadOnly;
+            }
+            // Recursive delete follows the target subtree as well, so a
+            // read-only rule below the target blocks it even when the request
+            // path has no such rule. A symlink entry itself can still be
+            // removed, since that only unlinks it.
+            if access.perm.readwrite()
+                && !access.restricted
+                && !self.path_is_symlink(entry_path).await
+                && self
+                    .args
+                    .auth
+                    .target_has_restricted_descendant(
+                        user,
+                        &self.relative_parts(entry_path).join("/"),
+                        &self.args.serve_path,
+                    )
+                    .await
+            {
+                access.restricted = true;
+            }
+        }
+        Some(access)
+    }
+
+    pub(super) async fn to_pathitem<P: AsRef<Path>>(
+        &self,
+        path: P,
+        base_path: P,
+    ) -> Result<Option<PathItem>> {
+        let path = path.as_ref();
+        let (meta, meta2) = tokio::join!(fs::metadata(&path), fs::symlink_metadata(&path));
+        let (meta, meta2) = (meta?, meta2?);
+        let is_symlink = meta2.is_symlink();
+        if !self.args.allow_symlink && is_symlink && !self.is_root_contained(path).await {
+            return Ok(None);
+        }
+        let is_dir = meta.is_dir();
+        let path_type = match (is_symlink, is_dir) {
+            (true, true) => PathType::SymlinkDir,
+            (false, true) => PathType::Dir,
+            (true, false) => PathType::SymlinkFile,
+            (false, false) => PathType::File,
+        };
+        let mtime = match meta.modified().ok().or_else(|| meta.created().ok()) {
+            Some(v) => to_timestamp(&v),
+            None => 0,
+        };
+        let size = match path_type {
+            PathType::Dir | PathType::SymlinkDir => {
+                let mut count = 0;
+                let mut entries = tokio::fs::read_dir(&path).await?;
+                while let Some(entry) = entries.next_entry().await? {
+                    let entry_path = entry.path();
+                    let base_name = get_file_name(&entry_path);
+                    let is_dir = entry
+                        .file_type()
+                        .await
+                        .map(|v| v.is_dir())
+                        .unwrap_or_default();
+                    if is_hidden(&self.args.hidden, base_name, is_dir) {
+                        continue;
+                    }
+                    count += 1;
+                    if count >= MAX_SUBPATHS_COUNT {
+                        break;
+                    }
+                }
+                count
+            }
+            PathType::File | PathType::SymlinkFile => meta.len(),
+        };
+        let etag = match path_type {
+            PathType::File | PathType::SymlinkFile => etag_from_metadata(&meta),
+            PathType::Dir | PathType::SymlinkDir => None,
+        };
+        let rel_path = path.strip_prefix(base_path)?;
+        let name = normalize_path(rel_path);
+        Ok(Some(PathItem {
+            path_type,
+            name,
+            mtime,
+            size,
+            etag,
+            allow_upload: false,
+            allow_delete: false,
+            readonly_descendant: false,
+        }))
+    }
+}

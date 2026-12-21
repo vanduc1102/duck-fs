@@ -93,8 +93,8 @@ fn copy_directory(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
     let resp = fetch!(b"COPY", format!("{}dir1/", server.url()))
         .header("Destination", format!("{}copied", server.url()))
         .send()?;
-    assert_eq!(resp.status(), 403);
-    assert_eq!(error_code(&resp), Some("is-a-directory"));
+    assert_eq!(resp.status(), 204);
+    assert!(server.path().join("copied/test.txt").exists());
     Ok(())
 }
 

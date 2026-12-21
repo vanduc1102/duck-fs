@@ -2,7 +2,9 @@ use super::digest::{
     create_nonce, to_headermap, validate_nonce, DIGEST_AUTH_TIMEOUT, NONCESTARTHASH, NONCE_LEN,
     REALM,
 };
-use super::path_resolve::{could_alias, resolve_target_rel, ResolvedTarget};
+use super::path_resolve::could_alias;
+#[cfg(unix)]
+use super::path_resolve::{resolve_target_rel, ResolvedTarget};
 use super::*;
 
 #[test]

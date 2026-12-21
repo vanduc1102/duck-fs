@@ -7,6 +7,24 @@ use regex::Regex;
 /// Maximum number of search results returned when `limit` is not given.
 const DEFAULT_SEARCH_LIMIT: usize = 1000;
 
+/// Number of entries embedded in the HTML index when the client does not
+/// ask for an explicit page. JSON and no-script listings stay unlimited.
+const DEFAULT_INDEX_PAGE_SIZE: usize = 200;
+
+/// Parse an optional non-negative integer query parameter.
+///
+/// Negative values, empty values and values that overflow `usize` are
+/// rejected by `usize::from_str`.
+fn query_usize(query_params: &HashMap<String, String>, name: &str) -> Result<Option<usize>> {
+    match query_params.get(name) {
+        None => Ok(None),
+        Some(value) => value
+            .parse::<usize>()
+            .map(Some)
+            .map_err(|_| anyhow!("invalid {name}: {value}")),
+    }
+}
+
 impl Server {
     pub(super) async fn handle_ls_dir(
         &self,
@@ -453,6 +471,52 @@ impl Server {
         } else {
             paths.sort_by(|v1, v2| v1.sort_by_name(v2))
         }
+
+        // Paginate after sorting so pages are stable and `?sort=`/`?order=`
+        // apply to the whole listing. Without `limit` the listing stays
+        // unlimited, except for the HTML index: the web UI loads further
+        // pages on demand through `?json`.
+        let limit = match query_usize(query_params, "limit") {
+            Ok(value) => value,
+            Err(_) => {
+                DuckFsErrorCode::InvalidPage.respond(res);
+                return Ok(());
+            }
+        };
+        let offset = match query_usize(query_params, "offset") {
+            Ok(value) => value.unwrap_or_default(),
+            Err(_) => {
+                DuckFsErrorCode::InvalidPage.respond(res);
+                return Ok(());
+            }
+        };
+        let is_html_ui = !has_query_flag(query_params, "json")
+            && !has_query_flag(query_params, "noscript")
+            && !has_query_flag(query_params, "simple");
+        let limit = limit.or(if is_html_ui {
+            Some(DEFAULT_INDEX_PAGE_SIZE)
+        } else {
+            None
+        });
+        let total = paths.len();
+        let start = offset.min(total);
+        let end = match limit {
+            Some(limit) => start.saturating_add(limit).min(total),
+            None => total,
+        };
+        let next = if limit == Some(0) || end >= total {
+            None
+        } else {
+            Some(end)
+        };
+        let page = PageInfo {
+            offset: start,
+            limit,
+            total,
+            next,
+        };
+        paths = paths.drain(start..end).collect();
+
         if has_query_flag(query_params, "simple") {
             let output = paths
                 .into_iter()
@@ -494,6 +558,7 @@ impl Server {
             user,
             search,
             paths,
+            page: Some(page),
         };
         let output = if has_query_flag(query_params, "json") {
             res.headers_mut()

@@ -793,6 +793,21 @@ pub struct IndexData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<SearchInfo>,
     pub paths: Vec<PathItem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageInfo>,
+}
+
+/// Position of the returned `paths` inside the full, sorted listing.
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+pub struct PageInfo {
+    /// Index of the first returned entry in the full listing.
+    pub offset: usize,
+    /// Requested page size, `None` when the listing is not paginated.
+    pub limit: Option<usize>,
+    /// Number of entries in the full listing.
+    pub total: usize,
+    /// Offset of the next page, `None` when this is the last page.
+    pub next: Option<usize>,
 }
 
 /// How a search query is matched against entries.
@@ -909,6 +924,9 @@ impl PathItem {
         match self.path_type.cmp(&other.path_type) {
             Ordering::Equal => {
                 alphanumeric_sort::compare_str(self.name.to_lowercase(), other.name.to_lowercase())
+                    // Keep a total order so paginated results are stable when names
+                    // only differ by case or by characters the natural sort ignores.
+                    .then_with(|| self.name.cmp(&other.name))
             }
             v => v,
         }
@@ -916,14 +934,20 @@ impl PathItem {
 
     pub fn sort_by_mtime(&self, other: &Self) -> Ordering {
         match self.path_type.cmp(&other.path_type) {
-            Ordering::Equal => self.mtime.cmp(&other.mtime),
+            Ordering::Equal => self
+                .mtime
+                .cmp(&other.mtime)
+                .then_with(|| self.sort_by_name(other)),
             v => v,
         }
     }
 
     pub fn sort_by_size(&self, other: &Self) -> Ordering {
         match self.path_type.cmp(&other.path_type) {
-            Ordering::Equal => self.size.cmp(&other.size),
+            Ordering::Equal => self
+                .size
+                .cmp(&other.size)
+                .then_with(|| self.sort_by_name(other)),
             v => v,
         }
     }

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.16] - 2026-12-21
+
+### Changes
+
+- Replaced the app icons with new duck artwork: the web UI now uses an SVG favicon (`favicon.svg`, served as `image/svg+xml`) with the `.ico` favicon regenerated from the same artwork as a fallback for legacy browsers.
+
 ## [1.0.15] - 2026-12-21
 
 ### Bug Fixes

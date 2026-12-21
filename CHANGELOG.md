@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.15] - 2026-12-21
+
+### Bug Fixes
+
+- Fixed background copy/move tasks still failing on SMB/NFS network mounts that reject metadata updates. The destination probe now also verifies setting file times and permissions before transferring any data; destinations that reject them transparently use the internal copy engine instead of rsync, and rsync now preserves no metadata at all (contents and symlinks only: no owner, group, permissions, or times). Truly unwritable destinations still fail immediately.
+
 ## [1.0.14] - 2026-12-21
 
 ### Bug Fixes

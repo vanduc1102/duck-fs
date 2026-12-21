@@ -1,6 +1,12 @@
 use super::helpers::*;
 use super::*;
 
+use ::glob::{MatchOptions, Pattern};
+use regex::Regex;
+
+/// Maximum number of search results returned when `limit` is not given.
+const DEFAULT_SEARCH_LIMIT: usize = 1000;
+
 impl Server {
     pub(super) async fn handle_ls_dir(
         &self,
@@ -33,6 +39,7 @@ impl Server {
             head_only,
             user,
             access_paths,
+            None,
             res,
         )
         .await
@@ -47,24 +54,61 @@ impl Server {
         access_paths: AccessPaths,
         res: &mut Response,
     ) -> Result<()> {
-        let mut paths: Vec<PathItem> = vec![];
-        let search = query_params
-            .get("q")
-            .ok_or_else(|| anyhow!("invalid q"))?
-            .to_lowercase();
-        if search.is_empty() {
+        let query = query_params.get("q").cloned().unwrap_or_default();
+        if query.is_empty() {
             return self
                 .handle_ls_dir(path, true, query_params, head_only, user, access_paths, res)
                 .await;
         }
 
+        let mode = match query_params.get("qmode").map(|v| v.as_str()) {
+            None | Some("") => SearchMode::Substr,
+            Some(value) => match SearchMode::parse(value) {
+                Some(mode) => mode,
+                None => {
+                    DuckFsErrorCode::InvalidSearch.respond_with(
+                        res,
+                        &format!("Invalid search mode `{value}`: expected substr, glob or regex"),
+                    );
+                    return Ok(());
+                }
+            },
+        };
+
+        // Compile the pattern once, before walking anything.
+        let matcher = match SearchMatcher::new(mode, &query) {
+            Ok(matcher) => matcher,
+            Err(message) => {
+                DuckFsErrorCode::InvalidSearch.respond_with(res, &message);
+                return Ok(());
+            }
+        };
+
+        let limit = match parse_search_limit(query_params) {
+            Ok(limit) => limit,
+            Err(message) => {
+                DuckFsErrorCode::InvalidSearch.respond_with(res, &message);
+                return Ok(());
+            }
+        };
+
+        let mut search = SearchInfo {
+            query,
+            mode,
+            limit,
+            truncated: false,
+        };
+        let mut paths: Vec<PathItem> = vec![];
+
         if !head_only {
             let path_buf = path.to_path_buf();
+            let root = path_buf.clone();
             let hidden = Arc::new(self.args.hidden.to_vec());
-            let search = search.clone();
             let prefix = self.relative_parts(path);
 
-            let search_paths = tokio::spawn(collect_dir_entries(
+            // Collect one extra entry: seeing it means the walk was cut by the
+            // limit instead of ending naturally.
+            let mut search_paths = tokio::spawn(collect_dir_entries(
                 access_paths.clone(),
                 self.running.clone(),
                 path_buf,
@@ -73,11 +117,18 @@ impl Server {
                 self.args.serve_path.clone(),
                 self.args.auth.clone(),
                 user.clone(),
-                move |x| get_file_name(x.path()).to_lowercase().contains(&search),
+                Some(limit.saturating_add(1)),
+                move |entry| matcher.is_match(entry, &root),
             ))
             .await?;
 
-            for search_path in search_paths.into_iter() {
+            search.truncated = search_paths.len() > limit;
+            search_paths.truncate(limit);
+
+            for search_path in search_paths {
+                if !self.running.load(atomic::Ordering::SeqCst) {
+                    break;
+                }
                 let Ok(Some(mut item)) = self.to_pathitem(search_path.as_path(), path).await else {
                     continue;
                 };
@@ -105,6 +156,7 @@ impl Server {
             head_only,
             user,
             access_paths,
+            Some(search),
             res,
         )
         .await
@@ -362,8 +414,25 @@ impl Server {
         head_only: bool,
         user: Option<String>,
         access_paths: AccessPaths,
+        search: Option<SearchInfo>,
         res: &mut Response,
     ) -> Result<()> {
+        if let Some(search) = &search {
+            // Also visible to clients of the `simple` output, which has no
+            // place for structured metadata.
+            res.headers_mut().insert(
+                "x-duck-fs-search-mode",
+                HeaderValue::from_static(search.mode.as_str()),
+            );
+            res.headers_mut().insert(
+                "x-duck-fs-search-limit",
+                HeaderValue::from_str(&search.limit.to_string())?,
+            );
+            res.headers_mut().insert(
+                "x-duck-fs-search-truncated",
+                HeaderValue::from_static(if search.truncated { "true" } else { "false" }),
+            );
+        }
         if let Some(sort) = query_params.get("sort") {
             if sort == "name" {
                 paths.sort_by(|v1, v2| v1.sort_by_name(v2))
@@ -425,6 +494,7 @@ impl Server {
             dir_exists: exist,
             auth: self.args.auth.has_users(),
             user,
+            search,
             paths,
         };
         let output = if has_query_flag(query_params, "json") {
@@ -639,4 +709,72 @@ impl Server {
             readonly_descendant: false,
         }))
     }
+}
+
+/// Parse the `limit` query parameter, defaulting to [`DEFAULT_SEARCH_LIMIT`].
+fn parse_search_limit(
+    query_params: &HashMap<String, String>,
+) -> std::result::Result<usize, String> {
+    match query_params.get("limit") {
+        None => Ok(DEFAULT_SEARCH_LIMIT),
+        Some(value) => match value.parse::<usize>() {
+            Ok(limit) if limit > 0 => Ok(limit),
+            _ => Err(format!(
+                "Invalid search limit `{value}`: expected a positive integer"
+            )),
+        },
+    }
+}
+
+/// A search query compiled once and matched against every walked entry.
+enum SearchMatcher {
+    /// Case-insensitive substring of the file name.
+    Substr { needle: String },
+    /// Glob pattern over the path relative to the search root.
+    Glob {
+        pattern: Pattern,
+        options: MatchOptions,
+    },
+    /// Regular expression over the path relative to the search root.
+    Regex(Regex),
+}
+
+impl SearchMatcher {
+    fn new(mode: SearchMode, query: &str) -> std::result::Result<Self, String> {
+        match mode {
+            SearchMode::Substr => Ok(Self::Substr {
+                needle: query.to_lowercase(),
+            }),
+            SearchMode::Glob => {
+                let pattern = Pattern::new(query)
+                    .map_err(|err| format!("Invalid glob pattern `{query}`: {err}"))?;
+                Ok(Self::Glob {
+                    pattern,
+                    options: MatchOptions {
+                        case_sensitive: false,
+                        require_literal_separator: false,
+                        require_literal_leading_dot: false,
+                    },
+                })
+            }
+            SearchMode::Regex => Regex::new(query)
+                .map(Self::Regex)
+                .map_err(|err| format!("Invalid regex pattern `{query}`: {err}")),
+        }
+    }
+
+    fn is_match(&self, entry: &DirEntry, root: &Path) -> bool {
+        match self {
+            Self::Substr { needle } => get_file_name(entry.path()).to_lowercase().contains(needle),
+            Self::Glob { pattern, options } => {
+                pattern.matches_with(&search_relative_path(root, entry.path()), *options)
+            }
+            Self::Regex(regex) => regex.is_match(&search_relative_path(root, entry.path())),
+        }
+    }
+}
+
+/// Path of a walked entry relative to the search root, with `/` separators.
+fn search_relative_path(root: &Path, path: &Path) -> String {
+    normalize_path(path.strip_prefix(root).unwrap_or(path))
 }

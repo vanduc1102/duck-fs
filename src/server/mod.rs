@@ -761,7 +761,51 @@ pub struct IndexData {
     pub dir_exists: bool,
     pub auth: bool,
     pub user: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub search: Option<SearchInfo>,
     pub paths: Vec<PathItem>,
+}
+
+/// How a search query is matched against entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchMode {
+    /// Case-insensitive substring of the file name (the default).
+    Substr,
+    /// Glob pattern matched against the path relative to the search root.
+    Glob,
+    /// Regular expression matched against the path relative to the search
+    /// root.
+    Regex,
+}
+
+impl SearchMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Substr => "substr",
+            Self::Glob => "glob",
+            Self::Regex => "regex",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.to_ascii_lowercase().as_str() {
+            "substr" => Some(Self::Substr),
+            "glob" => Some(Self::Glob),
+            "regex" => Some(Self::Regex),
+            _ => None,
+        }
+    }
+}
+
+/// Summary of the search that produced an index page.
+#[derive(Debug, Clone, Serialize)]
+pub struct SearchInfo {
+    pub query: String,
+    pub mode: SearchMode,
+    pub limit: usize,
+    /// Whether the walk stopped at `limit`, so `paths` may be incomplete.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Serialize, Eq, PartialEq, Ord, PartialOrd)]

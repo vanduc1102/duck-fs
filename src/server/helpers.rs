@@ -201,6 +201,7 @@ async fn collect_archive_paths(
         serve_path,
         auth,
         user,
+        None,
         |x| {
             // Include both files and directories. Symbolic links are already
             // resolved by `follow_links`, so `file_type` reports the target's
@@ -701,6 +702,7 @@ pub(super) async fn collect_dir_entries<F>(
     serve_path: PathBuf,
     auth: AccessControl,
     user: Option<String>,
+    max_entries: Option<usize>,
     include_entry: F,
 ) -> Vec<PathBuf>
 where
@@ -712,7 +714,9 @@ where
         it.next();
         while let Some(entry) = it.next() {
             if !running.load(atomic::Ordering::SeqCst) {
-                break;
+                // Shutdown: stop walking every remaining subtree, not just this
+                // one.
+                return paths;
             }
             let entry = match entry {
                 Ok(v) => v,
@@ -770,6 +774,9 @@ where
                 continue;
             }
             paths.push(entry_path.to_path_buf());
+            if max_entries.is_some_and(|max| paths.len() >= max) {
+                return paths;
+            }
         }
     }
     paths

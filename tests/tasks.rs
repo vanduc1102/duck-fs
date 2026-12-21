@@ -105,6 +105,30 @@ fn task_copy_file(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
     Ok(())
 }
 
+#[cfg(unix)]
+#[rstest]
+fn task_copy_to_unwritable_destination_fails_fast(
+    #[with(&["-A"])] server: TestServer,
+) -> Result<(), Error> {
+    use std::os::unix::fs::PermissionsExt;
+    let readonly = server.path().join("readonly-dest");
+    std::fs::create_dir(&readonly)?;
+    std::fs::set_permissions(&readonly, std::fs::Permissions::from_mode(0o555))?;
+    let resp = create_task(&server, "copy", "/test.txt", "/readonly-dest/copied.txt")?;
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let created: Value = serde_json::from_str(&resp.text()?)?;
+    let finished = wait_task(&server, created["id"].as_u64().expect("task id"))?;
+    std::fs::set_permissions(&readonly, std::fs::Permissions::from_mode(0o755))?;
+    assert_eq!(finished["status"], "failed");
+    let error = finished["error"].as_str().unwrap_or_default();
+    assert!(
+        error.contains("not writable"),
+        "unexpected error: {finished}"
+    );
+    assert!(!readonly.join("copied.txt").exists());
+    Ok(())
+}
+
 #[rstest]
 fn task_copy_dir(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
     let finished = create_and_wait(&server, "copy", "/dir1", "/dir1-copy")?;

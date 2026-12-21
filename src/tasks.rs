@@ -544,10 +544,19 @@ impl TaskManager {
         } else {
             dst.parent().unwrap_or_else(|| Path::new("."))
         };
-        let probe_result = ensure_destination_writable(probe_dir).await;
+        let probe_result = probe_destination(probe_dir).await;
         let result = match probe_result {
             Err(err) => Err(err),
-            Ok(()) if use_rsync => {
+            // Destinations that reject metadata updates (for example
+            // mapped-owner SMB/NFS mounts) cannot use rsync reliably: it
+            // fails setting times/permissions after file data has already
+            // been streamed to a temporary file. The internal engine
+            // treats metadata as best-effort, so prefer it there.
+            Ok(DestinationProbe::MetadataUnsupported) => {
+                task.set_running(Some("internal"));
+                run_internal(task, &src, &dst, is_dir).await
+            }
+            Ok(DestinationProbe::MetadataSupported) if use_rsync => {
                 task.set_running(Some("rsync"));
                 match run_rsync(task, &src, &dst, is_dir).await {
                     Ok(()) => Ok(()),
@@ -558,7 +567,7 @@ impl TaskManager {
                     Err(err) => Err(err),
                 }
             }
-            Ok(()) => {
+            Ok(DestinationProbe::MetadataSupported) => {
                 task.set_running(Some("internal"));
                 run_internal(task, &src, &dst, is_dir).await
             }
@@ -603,11 +612,25 @@ fn detect_rsync() -> bool {
     output.map(|out| out.status.success()).unwrap_or_default()
 }
 
+/// Outcome of probing the effective destination directory before a
+/// transfer starts.
+enum DestinationProbe {
+    /// Entries can be created and metadata updates succeed.
+    MetadataSupported,
+    /// Entries can be created, but metadata updates (times/permissions)
+    /// are rejected — for example on mounts presenting a mapped owner
+    /// different from this process. Transfers must avoid metadata.
+    MetadataUnsupported,
+}
+
 /// Verify the effective destination directory accepts new entries by
 /// creating and removing a temporary subdirectory containing a file. This
 /// mirrors what a transfer needs (create directories, create temp files)
-/// and fails fast on unwritable destinations.
-async fn ensure_destination_writable(dir: &Path) -> Result<()> {
+/// and fails fast on unwritable destinations. Also checks whether metadata
+/// updates (file times/permissions, directory permissions) are accepted,
+/// so destinations that reject them can use the metadata-tolerant internal
+/// engine instead of failing after data has been streamed.
+async fn probe_destination(dir: &Path) -> Result<DestinationProbe> {
     let unique = format!(
         "{}-{}",
         std::process::id(),
@@ -618,32 +641,76 @@ async fn ensure_destination_writable(dir: &Path) -> Result<()> {
     );
     let probe_dir = dir.join(format!(".duckfs-probe-{unique}"));
     let probe_file = probe_dir.join("probe");
-    let result = match tokio::fs::create_dir(&probe_dir).await {
+    let created = match tokio::fs::create_dir(&probe_dir).await {
         Ok(()) => tokio::fs::File::create(&probe_file)
             .await
-            .map(|_| ())
             .map_err(anyhow::Error::from),
         Err(err) => Err(err.into()),
     };
+    let file = match created {
+        Ok(file) => file,
+        Err(err) => {
+            let _ = tokio::fs::remove_file(&probe_file).await;
+            let _ = tokio::fs::remove_dir(&probe_dir).await;
+            return Err(err).with_context(|| {
+                format!("destination directory {} is not writable", dir.display())
+            });
+        }
+    };
+    #[cfg(unix)]
+    let file_permissions = {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::Permissions::from_mode(0o644)
+    };
+    #[cfg(not(unix))]
+    let file_permissions = {
+        let mut permissions = std::fs::Permissions::from(true);
+        permissions.set_readonly(false);
+        permissions
+    };
+    #[cfg(unix)]
+    let dir_permissions = {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::Permissions::from_mode(0o755)
+    };
+    #[cfg(not(unix))]
+    let dir_permissions = {
+        let mut permissions = std::fs::Permissions::from(true);
+        permissions.set_readonly(false);
+        permissions
+    };
+    let std_file = file.into_std().await;
+    let metadata_ok = std_file.set_modified(SystemTime::now()).is_ok()
+        && tokio::fs::set_permissions(&probe_file, file_permissions)
+            .await
+            .is_ok()
+        && tokio::fs::set_permissions(&probe_dir, dir_permissions)
+            .await
+            .is_ok();
+    drop(std_file);
     let _ = tokio::fs::remove_file(&probe_file).await;
     let _ = tokio::fs::remove_dir(&probe_dir).await;
-    result.with_context(|| format!("destination directory {} is not writable", dir.display()))
+    Ok(if metadata_ok {
+        DestinationProbe::MetadataSupported
+    } else {
+        DestinationProbe::MetadataUnsupported
+    })
 }
 
 async fn run_rsync(task: &Task, src: &Path, dst: &Path, is_dir: bool) -> Result<()> {
     let mut command = Command::new("rsync");
-    // Transfer contents and symlinks only. Preserving owner/group,
-    // permissions, and times fails with EPERM on filesystems that present a
-    // mapped owner different from this process (for example SMB/NFS
-    // mounts), and umask-stripped directory modes can lock the receiver out
-    // of directories it just created. The internal engine already treats
-    // metadata updates as best-effort.
+    // Transfer contents and symlinks only; preserve no metadata at all.
+    // Setting owner/group, permissions, or even file times fails with EPERM
+    // on filesystems that present a mapped owner different from this
+    // process (for example SMB/NFS mounts) — and only after the receiver
+    // has streamed the file data to a temporary file. The internal engine
+    // already treats metadata updates as best-effort.
     command
-        .arg("-rlt")
+        .arg("-rl")
         .arg("--no-owner")
         .arg("--no-group")
         .arg("--no-perms")
-        .arg("--omit-dir-times")
+        .arg("--no-times")
         .arg("--info=progress2")
         .arg("--no-inc-recursive")
         .arg("--");

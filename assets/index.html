@@ -546,11 +546,58 @@
           </dl>
           <div class="about-status hidden mt-3" id="aboutStatus" role="status" aria-live="polite"></div>
           <div class="alert alert-danger py-2 px-3 mt-3 mb-0 small hidden" id="aboutError" role="alert"></div>
+          <div class="about-shortcuts mt-3">
+            <div class="info-section-title">Keyboard shortcuts</div>
+            <dl class="info-details mb-0">
+              <div class="info-row">
+                <dt>Space</dt>
+                <dd>Preview the focused item</dd>
+              </div>
+              <div class="info-row">
+                <dt>← / →</dt>
+                <dd>Previous / next item in the preview</dd>
+              </div>
+              <div class="info-row">
+                <dt>Esc</dt>
+                <dd>Close the preview or a menu</dd>
+              </div>
+            </dl>
+          </div>
         </div>
         <div class="modal-footer">
           <a class="btn btn-sm btn-outline-secondary about-link me-auto" id="aboutReleaseLink" href="https://github.com/vanduc1102/duck-fs/releases" target="_blank" rel="noopener noreferrer">Release notes</a>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" id="aboutCloseBtn">Close</button>
           <button type="button" class="btn btn-sm btn-primary" id="aboutUpgradeBtn" disabled>Upgrade</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="previewModal" tabindex="-1" aria-labelledby="previewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl preview-dialog">
+      <div class="modal-content">
+        <div class="modal-header preview-header">
+          <h5 class="modal-title preview-title" id="previewModalLabel">Preview</h5>
+          <span class="preview-counter text-secondary small" id="previewCounter" aria-live="polite"></span>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body preview-body">
+          <div class="preview-stage" id="previewStage"></div>
+        </div>
+        <div class="modal-footer preview-footer">
+          <a class="btn btn-sm btn-outline-secondary me-auto" id="previewOpenLink" href="#" target="_blank" rel="noopener">Open in new tab</a>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="previewPrevBtn" title="Previous (Left arrow)" aria-label="Previous item">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-chevron-left" viewBox="0 0 16 16" aria-hidden="true">
+              <path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0" />
+            </svg>
+            <span class="d-none d-sm-inline">Previous</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="previewNextBtn" title="Next (Right arrow)" aria-label="Next item">
+            <span class="d-none d-sm-inline">Next</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-chevron-right" viewBox="0 0 16 16" aria-hidden="true">
+              <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708" />
+            </svg>
+          </button>
         </div>
       </div>
     </div>

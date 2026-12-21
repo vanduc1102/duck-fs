@@ -89,6 +89,71 @@ const IFRAME_FORMATS = [
   ".m4a",
 ];
 
+/**
+ * File extensions that can be shown in the preview lightbox, grouped by the
+ * element used to render them. Anything else is not previewable.
+ */
+const PREVIEW_FORMATS = {
+  image: [
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".bmp",
+    ".svg",
+    ".webp",
+    ".avif",
+    ".ico",
+  ],
+  audio: [".mp3", ".ogg", ".oga", ".wav", ".m4a", ".flac", ".aac", ".opus"],
+  video: [".mp4", ".webm", ".mov", ".m4v", ".ogv"],
+  pdf: [".pdf"],
+  text: [
+    ".txt",
+    ".md",
+    ".markdown",
+    ".json",
+    ".jsonl",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".jsx",
+    ".tsx",
+    ".css",
+    ".scss",
+    ".html",
+    ".htm",
+    ".xml",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".conf",
+    ".cfg",
+    ".log",
+    ".csv",
+    ".tsv",
+    ".rs",
+    ".go",
+    ".py",
+    ".rb",
+    ".php",
+    ".java",
+    ".c",
+    ".h",
+    ".cpp",
+    ".hpp",
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".fish",
+    ".sql",
+  ],
+};
+
+const PREVIEW_TEXT_MAX = 1024 * 1024;
+
 const MAX_SUBPATHS_COUNT = 1000;
 const VIEW_STORAGE_KEY = "duck-fs-view-mode";
 const SESSION_FINISHED_KEY = "duck-fs-session-finished";
@@ -2292,6 +2357,7 @@ async function setupIndexPage() {
   renderPathsTableBody();
   setupSelectionMode();
   setupContextMenu();
+  setupPreview();
 
   if (DATA.user) {
     setupDownloadWithToken();
@@ -2558,6 +2624,10 @@ function addPath(file, index, showMove, showCopy, showDelete) {
     : formatFileSize(file.size).join(" ");
 
   const selectLabel = escapeHtml(file.name);
+  const gridIcon =
+    previewKind(file) === "image"
+      ? `<div class="path-icon path-thumb" data-path-type="${escapeHtml(file.path_type)}"><img class="path-thumb-img" src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async"></div>`
+      : `<div class="path-icon">${getPathSvg(file.path_type)}</div>`;
 
   $pathsTableBody.insertAdjacentHTML(
     "beforeend",
@@ -2586,7 +2656,7 @@ function addPath(file, index, showMove, showCopy, showDelete) {
     <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
   </div>
   <div class="card-main">
-    <div class="path-icon">${getPathSvg(file.path_type)}</div>
+    ${gridIcon}
     <a class="path-name" href="${url}" ${isDir ? "" : `target="_blank" rel="noopener"`}>${encodedName}</a>
     <div class="path-meta">
       <span>${isDir ? sizeDisplay : formatFileSize(file.size).join(" ")}</span>
@@ -2596,6 +2666,339 @@ function addPath(file, index, showMove, showCopy, showDelete) {
   <div class="path-actions">${gridActionButtons}</div>
 </div>`,
   );
+}
+
+/* Preview lightbox */
+
+let $previewModal = null;
+let $previewStage = null;
+let $previewTitle = null;
+let $previewCounter = null;
+let $previewOpenLink = null;
+let $previewPrevBtn = null;
+let $previewNextBtn = null;
+
+/** @type {number[]} indexes into DATA.paths of the previewable entries */
+let previewEntries = [];
+let previewPosition = -1;
+let previewOpener = null;
+let previewRenderSeq = 0;
+
+/**
+ * Classify a path item by the preview it supports.
+ * @param {PathItem} file
+ * @returns {"image"|"audio"|"video"|"pdf"|"text"|null}
+ */
+function previewKind(file) {
+  if (!file || isDirectoryPathType(file.path_type)) return null;
+  const ext = extName(file.name).toLowerCase();
+  for (const [kind, formats] of Object.entries(PREVIEW_FORMATS)) {
+    if (formats.includes(ext)) return kind;
+  }
+  return null;
+}
+
+function setupPreview() {
+  $previewModal = document.getElementById("previewModal");
+  $previewStage = document.getElementById("previewStage");
+  $previewTitle = document.getElementById("previewModalLabel");
+  $previewCounter = document.getElementById("previewCounter");
+  $previewOpenLink = document.getElementById("previewOpenLink");
+  $previewPrevBtn = document.getElementById("previewPrevBtn");
+  $previewNextBtn = document.getElementById("previewNextBtn");
+  if (!$previewModal || !$previewStage || !$previewPrevBtn || !$previewNextBtn)
+    return;
+  $pathsTableBody.addEventListener("click", handlePreviewClick);
+  $pathsGrid.addEventListener("click", handlePreviewClick);
+  $pathsTableBody.addEventListener("keydown", handlePreviewRowKeydown);
+  $pathsGrid.addEventListener("keydown", handlePreviewRowKeydown);
+  $pathsGrid.addEventListener("error", handleGridThumbError, true);
+  $previewPrevBtn.addEventListener("click", () => stepPreview(-1));
+  $previewNextBtn.addEventListener("click", () => stepPreview(1));
+  $previewModal.addEventListener("keydown", handlePreviewModalKeydown);
+  $previewModal.addEventListener("hidden.bs.modal", teardownPreview);
+}
+
+/**
+ * Find the path row/card a click or key press belongs to.
+ * @param {EventTarget|null} target
+ * @returns {{ index: number, container: Element } | null}
+ */
+function previewTargetFrom(target) {
+  if (!(target instanceof Element)) return null;
+  const container = target.closest(
+    "tr[data-path-index], .path-card[data-path-index]",
+  );
+  if (!container) return null;
+  const index = Number(container.dataset.pathIndex);
+  if (!Number.isInteger(index) || !DATA.paths || !DATA.paths[index]) return null;
+  return { index, container };
+}
+
+function handlePreviewClick(event) {
+  if (selectionMode || event.defaultPrevented) return;
+  // Leave modified clicks (new tab/window) and non-primary buttons alone.
+  if (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (
+    target.closest(
+      "button, input, label, select, textarea, .action-btn, .path-actions, .path-card-select",
+    )
+  )
+    return;
+  // A link activated from the keyboard (Enter) keeps its default action;
+  // only pointer clicks are turned into previews.
+  if (target.closest("a") && event.detail === 0) return;
+  const hit = previewTargetFrom(target);
+  if (!hit || !previewKind(DATA.paths[hit.index])) return;
+  event.preventDefault();
+  openPreview(hit.index, hit.container);
+}
+
+function handlePreviewRowKeydown(event) {
+  if (event.key !== " " && event.key !== "Spacebar") return;
+  if (
+    event.defaultPrevented ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest("a, button, input, label, select, textarea")) return;
+  const hit = previewTargetFrom(target);
+  if (!hit || !previewKind(DATA.paths[hit.index])) return;
+  event.preventDefault();
+  openPreview(hit.index, hit.container);
+}
+
+/**
+ * Open the preview lightbox for a path index.
+ * @param {number} index
+ * @param {Element|null} opener element to restore focus to on close
+ */
+function openPreview(index, opener = null) {
+  if (!DATA || !DATA.paths) return;
+  const file = DATA.paths[index];
+  if (!previewKind(file)) return;
+  previewEntries = [];
+  for (let i = 0; i < DATA.paths.length; i++) {
+    if (previewKind(DATA.paths[i])) previewEntries.push(i);
+  }
+  previewPosition = previewEntries.indexOf(index);
+  if (previewPosition === -1) return;
+  previewOpener =
+    opener ||
+    (document.activeElement instanceof Element ? document.activeElement : null);
+  if (!window.bootstrap?.Modal || !$previewModal) {
+    window.open(newUrl(file.name), "_blank", "noopener");
+    return;
+  }
+  renderPreview();
+  window.bootstrap.Modal.getOrCreateInstance($previewModal).show();
+}
+
+function currentPreviewFile() {
+  if (previewPosition < 0 || previewPosition >= previewEntries.length)
+    return null;
+  const index = previewEntries[previewPosition];
+  const file = DATA.paths && DATA.paths[index];
+  return file || null;
+}
+
+/**
+ * Move to the previous/next previewable entry, wrapping around the listing.
+ * @param {number} delta
+ */
+function stepPreview(delta) {
+  const total = previewEntries.length;
+  if (total < 2) return;
+  previewPosition = (previewPosition + delta + total) % total;
+  renderPreview();
+}
+
+function renderPreview() {
+  if (!$previewStage) return;
+  const file = currentPreviewFile();
+  const seq = ++previewRenderSeq;
+  resetPreviewStage();
+  if (!file) return;
+  const url = newUrl(file.name);
+  const kind = previewKind(file);
+  if ($previewTitle) $previewTitle.textContent = file.name;
+  if ($previewCounter) {
+    $previewCounter.textContent = `${previewPosition + 1} / ${previewEntries.length}`;
+  }
+  if ($previewOpenLink) $previewOpenLink.href = url;
+  if ($previewPrevBtn) $previewPrevBtn.disabled = previewEntries.length < 2;
+  if ($previewNextBtn) $previewNextBtn.disabled = previewEntries.length < 2;
+
+  if (kind === "image") {
+    const img = document.createElement("img");
+    img.className = "preview-media";
+    img.alt = file.name;
+    img.src = url;
+    img.addEventListener("error", () => {
+      if (seq !== previewRenderSeq) return;
+      showPreviewFallback(file, "This image could not be loaded.");
+    });
+    $previewStage.appendChild(img);
+  } else if (kind === "audio") {
+    const audio = document.createElement("audio");
+    audio.className = "preview-audio";
+    audio.controls = true;
+    audio.preload = "metadata";
+    audio.src = url;
+    $previewStage.appendChild(audio);
+  } else if (kind === "video") {
+    const video = document.createElement("video");
+    video.className = "preview-media";
+    video.controls = true;
+    video.preload = "metadata";
+    video.src = url;
+    $previewStage.appendChild(video);
+  } else if (kind === "pdf") {
+    const frame = document.createElement("iframe");
+    frame.className = "preview-frame";
+    frame.src = url;
+    frame.title = file.name;
+    frame.setAttribute("sandbox", "");
+    $previewStage.appendChild(frame);
+  } else if (kind === "text") {
+    renderPreviewText(file, url, seq);
+  }
+}
+
+/**
+ * Fetch a text/JSON file the same way the View page does and render it
+ * read-only. `textContent` keeps the contents escaped and inert.
+ * @param {PathItem} file
+ * @param {string} url
+ * @param {number} seq render sequence to ignore stale responses
+ */
+async function renderPreviewText(file, url, seq) {
+  if (!$previewStage) return;
+  const loading = document.createElement("div");
+  loading.className = "preview-loading text-secondary";
+  loading.textContent = "Loading preview…";
+  $previewStage.appendChild(loading);
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Invalid status ${res.status}`);
+    if (seq !== previewRenderSeq) return;
+    const declaredLength = Number(res.headers.get("content-length") || 0);
+    if (declaredLength > PREVIEW_TEXT_MAX) {
+      loading.remove();
+      showPreviewFallback(
+        file,
+        `File is too large to preview (${formatFileSize(declaredLength).join(" ")}).`,
+      );
+      return;
+    }
+    const encoding = getEncoding(res.headers.get("content-type"));
+    let text;
+    if (encoding === "utf-8") {
+      text = await res.text();
+    } else {
+      text = new TextDecoder(encoding).decode(await res.arrayBuffer());
+    }
+    if (seq !== previewRenderSeq) return;
+    loading.remove();
+    if (text.length > PREVIEW_TEXT_MAX) {
+      text = `${text.slice(0, PREVIEW_TEXT_MAX)}\n\n… preview truncated …`;
+    }
+    const contentType = res.headers.get("content-type") || "";
+    if (extName(file.name).toLowerCase() === ".json" || /json/i.test(contentType)) {
+      try {
+        text = JSON.stringify(JSON.parse(text), null, 2);
+      } catch {}
+    }
+    const pre = document.createElement("pre");
+    pre.className = "preview-text";
+    pre.textContent = text;
+    $previewStage.appendChild(pre);
+  } catch (err) {
+    if (seq !== previewRenderSeq) return;
+    loading.remove();
+    showPreviewFallback(file, `Could not load preview: ${err.message}`);
+  }
+}
+
+function showPreviewFallback(file, message) {
+  if (!$previewStage) return;
+  const wrap = document.createElement("div");
+  wrap.className = "preview-fallback text-secondary";
+  const icon = document.createElement("div");
+  icon.className = "preview-fallback-icon";
+  icon.innerHTML = getPathSvg(file?.path_type || "File");
+  const text = document.createElement("div");
+  text.textContent = message;
+  wrap.append(icon, text);
+  $previewStage.replaceChildren(wrap);
+}
+
+function resetPreviewStage() {
+  if (!$previewStage) return;
+  $previewStage.querySelectorAll("audio, video").forEach((media) => {
+    media.pause();
+    media.removeAttribute("src");
+    media.load();
+  });
+  $previewStage.replaceChildren();
+}
+
+function handlePreviewModalKeydown(event) {
+  if (event.defaultPrevented) return;
+  const target = event.target;
+  // Let native media controls and embedded documents keep their own keys.
+  if (target instanceof Element && target.closest("audio, video, iframe"))
+    return;
+  if (event.key === "ArrowLeft") {
+    event.preventDefault();
+    stepPreview(-1);
+  } else if (event.key === "ArrowRight") {
+    event.preventDefault();
+    stepPreview(1);
+  }
+}
+
+function teardownPreview() {
+  previewRenderSeq++;
+  resetPreviewStage();
+  if ($previewTitle) $previewTitle.textContent = "Preview";
+  if ($previewCounter) $previewCounter.textContent = "";
+  previewEntries = [];
+  previewPosition = -1;
+  const opener = previewOpener;
+  previewOpener = null;
+  if (opener && document.contains(opener)) {
+    opener.focus({ preventScroll: true });
+  }
+}
+
+/**
+ * Swap a broken grid thumbnail back to the regular file icon.
+ * @param {Event} event
+ */
+function handleGridThumbError(event) {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement)) return;
+  if (!img.classList.contains("path-thumb-img")) return;
+  const holder = img.closest(".path-thumb");
+  if (!holder) return;
+  holder.classList.remove("path-thumb");
+  holder.innerHTML = getPathSvg(holder.dataset.pathType || "File");
+  holder.removeAttribute("data-path-type");
 }
 
 function setupDropzone() {

@@ -4,6 +4,7 @@ mod error;
 mod http_logger;
 mod http_utils;
 mod logger;
+mod metrics;
 mod noscript;
 mod server;
 mod shutdown;
@@ -300,6 +301,8 @@ async fn handle_stream<T>(
 ) where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
+    let metrics = handle.metrics();
+    metrics.connection_open();
     let hyper_service =
         service_fn(move |request: Request<Incoming>| handle.clone().call(request, addr));
 
@@ -322,6 +325,7 @@ async fn handle_stream<T>(
             let _ = connection.await;
         }
     }
+    metrics.connection_closed();
 }
 
 fn create_listener(addr: SocketAddr) -> Result<TcpListener> {

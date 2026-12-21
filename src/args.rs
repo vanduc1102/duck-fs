@@ -157,6 +157,14 @@ pub fn build_cli() -> Command {
                 .help("Allow ?hash query to get file sha256 hash"),
         )
         .arg(
+            Arg::new("no-metrics")
+                .env("DUCK_FS_NO_METRICS")
+                .hide_env(true)
+                .long("no-metrics")
+                .action(ArgAction::SetTrue)
+                .help("Disable the Prometheus metrics endpoint"),
+        )
+        .arg(
             Arg::new("enable-cors")
                 .env("DUCK_FS_ENABLE_CORS")
 				.hide_env(true)
@@ -325,6 +333,7 @@ pub struct Args {
     pub allow_symlink: bool,
     pub allow_archive: bool,
     pub allow_hash: bool,
+    pub no_metrics: bool,
     pub render_index: bool,
     pub render_spa: bool,
     pub render_try_index: bool,
@@ -439,6 +448,9 @@ impl Args {
         }
         if !args.allow_archive {
             args.allow_archive = allow_all || matches.get_flag("allow-archive");
+        }
+        if !args.no_metrics {
+            args.no_metrics = matches.get_flag("no-metrics");
         }
         if !args.render_index {
             args.render_index = matches.get_flag("render-index");

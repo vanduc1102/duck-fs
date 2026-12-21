@@ -82,6 +82,7 @@ impl Server {
 
         pin_mut!(body_reader);
 
+        let _upload = self.metrics.upload_started();
         // Hash while copying: the body is never buffered beyond one chunk.
         let mut md5 = md5::Context::new();
         let mut sha256 = Sha256::new();

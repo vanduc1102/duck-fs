@@ -536,19 +536,32 @@ impl TaskManager {
         }
 
         let use_rsync = self.rsync && task.conflict == ConflictPolicy::Overwrite;
-        let result = if use_rsync {
-            task.set_running(Some("rsync"));
-            match run_rsync(task, &src, &dst, is_dir).await {
-                Ok(()) => Ok(()),
-                Err(err) if is_unsupported_option(&err) => {
-                    task.set_engine(Some("internal"));
-                    run_internal(task, &src, &dst, is_dir).await
-                }
-                Err(err) => Err(err),
-            }
+        // Fail before transferring any data when the destination directory
+        // cannot accept new entries (for example a read-only share), instead
+        // of discovering it partway through a long copy.
+        let probe_dir = if is_dir {
+            dst.as_path()
         } else {
-            task.set_running(Some("internal"));
-            run_internal(task, &src, &dst, is_dir).await
+            dst.parent().unwrap_or_else(|| Path::new("."))
+        };
+        let probe_result = ensure_destination_writable(probe_dir).await;
+        let result = match probe_result {
+            Err(err) => Err(err),
+            Ok(()) if use_rsync => {
+                task.set_running(Some("rsync"));
+                match run_rsync(task, &src, &dst, is_dir).await {
+                    Ok(()) => Ok(()),
+                    Err(err) if is_unsupported_option(&err) => {
+                        task.set_engine(Some("internal"));
+                        run_internal(task, &src, &dst, is_dir).await
+                    }
+                    Err(err) => Err(err),
+                }
+            }
+            Ok(()) => {
+                task.set_running(Some("internal"));
+                run_internal(task, &src, &dst, is_dir).await
+            }
         };
 
         if let Err(err) = result {
@@ -590,10 +603,47 @@ fn detect_rsync() -> bool {
     output.map(|out| out.status.success()).unwrap_or_default()
 }
 
+/// Verify the effective destination directory accepts new entries by
+/// creating and removing a temporary subdirectory containing a file. This
+/// mirrors what a transfer needs (create directories, create temp files)
+/// and fails fast on unwritable destinations.
+async fn ensure_destination_writable(dir: &Path) -> Result<()> {
+    let unique = format!(
+        "{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or_default()
+    );
+    let probe_dir = dir.join(format!(".duckfs-probe-{unique}"));
+    let probe_file = probe_dir.join("probe");
+    let result = match tokio::fs::create_dir(&probe_dir).await {
+        Ok(()) => tokio::fs::File::create(&probe_file)
+            .await
+            .map(|_| ())
+            .map_err(anyhow::Error::from),
+        Err(err) => Err(err.into()),
+    };
+    let _ = tokio::fs::remove_file(&probe_file).await;
+    let _ = tokio::fs::remove_dir(&probe_dir).await;
+    result.with_context(|| format!("destination directory {} is not writable", dir.display()))
+}
+
 async fn run_rsync(task: &Task, src: &Path, dst: &Path, is_dir: bool) -> Result<()> {
     let mut command = Command::new("rsync");
+    // Transfer contents and symlinks only. Preserving owner/group,
+    // permissions, and times fails with EPERM on filesystems that present a
+    // mapped owner different from this process (for example SMB/NFS
+    // mounts), and umask-stripped directory modes can lock the receiver out
+    // of directories it just created. The internal engine already treats
+    // metadata updates as best-effort.
     command
-        .arg("-a")
+        .arg("-rlt")
+        .arg("--no-owner")
+        .arg("--no-group")
+        .arg("--no-perms")
+        .arg("--omit-dir-times")
         .arg("--info=progress2")
         .arg("--no-inc-recursive")
         .arg("--");

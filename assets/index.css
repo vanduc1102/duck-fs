@@ -192,6 +192,41 @@ svg {
   text-decoration: none;
 }
 
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+}
+
+.shortcut-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 34%) minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.3rem 0.55rem;
+  background-color: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.shortcut-row dt {
+  color: var(--bs-body-color);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.shortcut-row dd {
+  margin: 0;
+  color: var(--bs-secondary-color);
+}
+
+.shortcut-row kbd {
+  padding: 0.1rem 0.3rem;
+  font-size: 0.7rem;
+}
+
 /* Severity palette for toolbar and bulk action buttons */
 .severity-secondary {
   --severity-color: var(--bs-secondary);

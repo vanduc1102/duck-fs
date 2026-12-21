@@ -570,3 +570,150 @@ fn resumable_upload(#[with(&["--allow-upload"])] server: TestServer) -> Result<(
     assert_eq!(resp.text().unwrap(), "abc123");
     Ok(())
 }
+
+#[rstest]
+fn head_hash_file(#[with(&["--allow-hash"])] server: TestServer) -> Result<(), Error> {
+    let resp = fetch!(b"HEAD", format!("{}index.html?hash", server.url())).send()?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        resp.headers().get("x-duck-fs-sha256").unwrap().to_str()?,
+        "c8dd395e3202674b9512f7b7f956e0d96a8ba8f572e785b0d5413ab83766dbc4"
+    );
+    assert_eq!(resp.text()?, "");
+    Ok(())
+}
+
+#[rstest]
+fn put_file_matching_content_md5(
+    #[with(&["--allow-upload"])] server: TestServer,
+) -> Result<(), Error> {
+    let url = format!("{}file1", server.url());
+    let body = b"hello integrity";
+    let resp = fetch!(b"PUT", &url)
+        .header("Content-MD5", md5_base64(body))
+        .body(body.to_vec())
+        .send()?;
+    assert_eq!(resp.status(), 201);
+    assert_eq!(
+        resp.headers().get("x-duck-fs-sha256").unwrap().to_str()?,
+        sha256_hex(body)
+    );
+    let resp = reqwest::blocking::get(&url)?;
+    assert_eq!(resp.bytes()?, body.as_slice());
+    Ok(())
+}
+
+#[rstest]
+fn put_file_matching_digest(#[with(&["--allow-upload"])] server: TestServer) -> Result<(), Error> {
+    let url = format!("{}file1", server.url());
+    let body = b"hello digest";
+    let resp = fetch!(b"PUT", &url)
+        .header("Digest", format!("sha-256={}", sha256_base64(body)))
+        .body(body.to_vec())
+        .send()?;
+    assert_eq!(resp.status(), 201);
+    assert_eq!(
+        resp.headers().get("x-duck-fs-sha256").unwrap().to_str()?,
+        sha256_hex(body)
+    );
+    Ok(())
+}
+
+#[rstest]
+fn put_file_mismatching_digest_removes_file(
+    #[with(&["--allow-upload"])] server: TestServer,
+) -> Result<(), Error> {
+    let url = format!("{}file1", server.url());
+    let resp = fetch!(b"PUT", &url)
+        .header("Digest", format!("sha-256={}", sha256_base64(b"other")))
+        .body(b"abc".to_vec())
+        .send()?;
+    assert_eq!(resp.status(), 400);
+    assert_eq!(
+        resp.headers().get("x-duck-fs-error-code").unwrap(),
+        "upload-digest-mismatch"
+    );
+    let resp = reqwest::blocking::get(&url)?;
+    assert_eq!(resp.status(), 404);
+    Ok(())
+}
+
+#[rstest]
+fn put_file_mismatching_content_md5_removes_file(
+    #[with(&["--allow-upload"])] server: TestServer,
+) -> Result<(), Error> {
+    let url = format!("{}file1", server.url());
+    let resp = fetch!(b"PUT", &url)
+        .header("Content-MD5", md5_base64(b"other"))
+        .body(b"abc".to_vec())
+        .send()?;
+    assert_eq!(resp.status(), 400);
+    assert_eq!(
+        resp.headers().get("x-duck-fs-error-code").unwrap(),
+        "upload-digest-mismatch"
+    );
+    let resp = reqwest::blocking::get(&url)?;
+    assert_eq!(resp.status(), 404);
+    Ok(())
+}
+
+#[rstest]
+fn resumed_upload_matching_digest(
+    #[with(&["--allow-upload"])] server: TestServer,
+) -> Result<(), Error> {
+    let url = format!("{}file1", server.url());
+    let resp = fetch!(b"PUT", &url).body(b"abc".to_vec()).send()?;
+    assert_eq!(resp.status(), 201);
+    let resp = fetch!(b"PATCH", &url)
+        .header("X-Update-Range", "append")
+        .header("Digest", format!("sha-256={}", sha256_base64(b"123")))
+        .body(b"123".to_vec())
+        .send()?;
+    assert_eq!(resp.status(), 204);
+    assert_eq!(
+        resp.headers().get("x-duck-fs-sha256").unwrap().to_str()?,
+        sha256_hex(b"abc123")
+    );
+    let resp = reqwest::blocking::get(url)?;
+    assert_eq!(resp.text()?, "abc123");
+    Ok(())
+}
+
+#[rstest]
+fn resumed_upload_mismatching_digest_rolls_back(
+    #[with(&["--allow-upload"])] server: TestServer,
+) -> Result<(), Error> {
+    let url = format!("{}file1", server.url());
+    let resp = fetch!(b"PUT", &url).body(b"abc".to_vec()).send()?;
+    assert_eq!(resp.status(), 201);
+    let resp = fetch!(b"PATCH", &url)
+        .header("X-Update-Range", "append")
+        .header("Digest", format!("sha-256={}", sha256_base64(b"other")))
+        .body(b"123".to_vec())
+        .send()?;
+    assert_eq!(resp.status(), 400);
+    assert_eq!(
+        resp.headers().get("x-duck-fs-error-code").unwrap(),
+        "upload-digest-mismatch"
+    );
+    let resp = reqwest::blocking::get(url)?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.text()?, "abc");
+    Ok(())
+}
+
+fn md5_base64(data: &[u8]) -> String {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    STANDARD.encode(md5::compute(data).0)
+}
+
+fn sha256_base64(data: &[u8]) -> String {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use sha2::{Digest, Sha256};
+    STANDARD.encode(Sha256::digest(data))
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(data))
+}

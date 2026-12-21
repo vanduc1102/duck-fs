@@ -2,6 +2,12 @@ use super::helpers::*;
 use super::*;
 use crate::http_utils::PayloadTooLarge;
 
+use base64::engine::general_purpose::STANDARD_NO_PAD;
+use tokio::io::AsyncWriteExt;
+
+/// Response header carrying the SHA-256 of a stored file, as lowercase hex.
+const SHA256_HEADER: &str = "x-duck-fs-sha256";
+
 #[derive(Debug, Serialize)]
 struct EditData {
     href: String,
@@ -44,6 +50,13 @@ impl Server {
             }
         }
 
+        // Digest headers describe the request body. Read them before the body
+        // is consumed, and keep the length the file had before this request so
+        // a failed verification can be rolled back.
+        let content_md5 = header_str(req.headers(), "content-md5");
+        let digest = header_str(req.headers(), "digest");
+        let previous_len = fs::metadata(path).await.map(|meta| meta.len()).ok();
+
         ensure_path_parent(path).await?;
         let (mut file, status) = match upload_offset {
             None => (fs::File::create(path).await?, StatusCode::CREATED),
@@ -69,7 +82,27 @@ impl Server {
 
         pin_mut!(body_reader);
 
-        let ret = io::copy(&mut body_reader, &mut file).await;
+        // Hash while copying: the body is never buffered beyond one chunk.
+        let mut md5 = md5::Context::new();
+        let mut sha256 = Sha256::new();
+        let mut buffer = vec![0u8; BUF_SIZE];
+        let ret = loop {
+            match body_reader.read(&mut buffer).await {
+                Ok(0) => break Ok(()),
+                Ok(n) => {
+                    md5.consume(&buffer[..n]);
+                    sha256.update(&buffer[..n]);
+                    if let Err(err) = file.write_all(&buffer[..n]).await {
+                        break Err(err);
+                    }
+                }
+                Err(err) => break Err(err),
+            }
+        };
+        let ret = match ret {
+            Ok(()) => file.flush().await,
+            Err(err) => Err(err),
+        };
         let size = fs::metadata(path)
             .await
             .map(|v| v.len())
@@ -93,6 +126,27 @@ impl Server {
             }
             return Err(err.into());
         }
+
+        let md5 = md5.finalize().0;
+        let sha256 = sha256.finalize();
+
+        if !upload_digests_match(content_md5.as_deref(), digest.as_deref(), &md5, &sha256) {
+            // The body was already streamed to disk; undo as much as possible.
+            drop(file);
+            rollback_upload(path, previous_len).await;
+            DuckFsErrorCode::UploadDigestMismatch.respond(res);
+            return Ok(());
+        }
+
+        drop(file);
+        let sha256 = if upload_offset.is_none() {
+            hex::encode(sha256)
+        } else {
+            // A resumed upload only hashed the bytes it sent, so read back the
+            // stored file to report the hash of its full content.
+            sha256_file(path).await?
+        };
+        res.headers_mut().insert(SHA256_HEADER, sha256.parse()?);
 
         *res.status_mut() = status;
 
@@ -457,6 +511,9 @@ impl Server {
         res: &mut Response,
     ) -> Result<()> {
         let output = sha256_file(path).await?;
+        // Expose the hash as a header too, so `HEAD ?hash` can query it without
+        // a response body.
+        res.headers_mut().insert(SHA256_HEADER, output.parse()?);
         res.headers_mut()
             .typed_insert(ContentType::from(mime_guess::mime::TEXT_HTML_UTF_8));
         res.headers_mut()
@@ -491,4 +548,99 @@ impl Server {
         }
         Ok(())
     }
+}
+
+/// Value of a request header as a `String`, when it is valid UTF-8.
+fn header_str(headers: &HeaderMap<HeaderValue>, name: &str) -> Option<String> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
+}
+
+/// Undo a failed upload.
+///
+/// A file created by the request is removed. A file that already existed is
+/// truncated back to its previous length: for a resumed upload that restores
+/// the untouched prefix, and for an overwritten file it at least restores the
+/// previous size (its old content was already truncated by the upload).
+async fn rollback_upload(path: &Path, previous_len: Option<u64>) {
+    match previous_len {
+        None => {
+            let _ = fs::remove_file(path).await;
+        }
+        Some(len) => {
+            if let Ok(file) = fs::OpenOptions::new().write(true).open(path).await {
+                let _ = file.set_len(len).await;
+            }
+        }
+    }
+}
+
+/// Decode a base64 digest value.
+///
+/// Accepts the RFC 9530 structured-field byte-sequence syntax (`:...:`) and
+/// missing padding, both of which appear in client `Digest` headers.
+fn decode_base64_digest(value: &str) -> Option<Vec<u8>> {
+    let value = value.trim().trim_matches('"');
+    let value = value
+        .strip_prefix(':')
+        .and_then(|inner| inner.strip_suffix(':'))
+        .unwrap_or(value);
+    STANDARD
+        .decode(value)
+        .ok()
+        .or_else(|| STANDARD_NO_PAD.decode(value).ok())
+}
+
+/// Decode a `Content-MD5` value: base64 per RFC 1864, hex for lenient clients.
+fn decode_content_md5(value: &str) -> Option<[u8; 16]> {
+    if let Some(bytes) = decode_base64_digest(value) {
+        if let Ok(bytes) = <[u8; 16]>::try_from(bytes) {
+            return Some(bytes);
+        }
+    }
+    let bytes = hex::decode(value.trim()).ok()?;
+    <[u8; 16]>::try_from(bytes).ok()
+}
+
+/// Extract the SHA-256 value of a `Digest` header (`sha-256=<base64>`).
+///
+/// The outer `Option` is `None` when the header declares no SHA-256 digest.
+/// The inner one is `None` when it does but the value is malformed.
+fn parse_sha256_digest(value: &str) -> Option<Option<Vec<u8>>> {
+    for part in value.split(',') {
+        let Some((algorithm, digest)) = part.split_once('=') else {
+            continue;
+        };
+        let algorithm = algorithm.trim();
+        if !algorithm.eq_ignore_ascii_case("sha-256") && !algorithm.eq_ignore_ascii_case("sha256") {
+            continue;
+        }
+        return Some(decode_base64_digest(digest).filter(|bytes| bytes.len() == 32));
+    }
+    None
+}
+
+/// Whether every digest declared by the upload request matches the body that
+/// was received.
+fn upload_digests_match(
+    content_md5: Option<&str>,
+    digest: Option<&str>,
+    md5: &[u8; 16],
+    sha256: &[u8],
+) -> bool {
+    if let Some(value) = content_md5 {
+        if decode_content_md5(value).is_none_or(|expected| expected != *md5) {
+            return false;
+        }
+    }
+    if let Some(value) = digest {
+        if let Some(expected) = parse_sha256_digest(value) {
+            if expected.is_none_or(|expected| expected != sha256) {
+                return false;
+            }
+        }
+    }
+    true
 }

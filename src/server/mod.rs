@@ -55,11 +55,13 @@ use xml::escape::escape_str_pcdata;
 mod files;
 mod helpers;
 mod listing;
+mod locks;
 mod paths;
 mod tasks_api;
 mod webdav;
 
 use helpers::*;
+use locks::*;
 
 pub type Request = hyper::Request<Incoming>;
 pub type Response = hyper::Response<BoxBody<Bytes, anyhow::Error>>;
@@ -86,6 +88,7 @@ pub struct Server {
     running: Arc<AtomicBool>,
     tasks: Arc<TaskManager>,
     upgrading: Arc<AtomicBool>,
+    locks: LockManager,
 }
 
 impl Server {
@@ -119,6 +122,7 @@ impl Server {
             html,
             tasks: Arc::new(TaskManager::new(true)),
             upgrading: Arc::new(AtomicBool::new(false)),
+            locks: LockManager::new(),
         })
     }
 
@@ -342,6 +346,30 @@ impl Server {
             return Ok(res);
         }
 
+        // A locked resource rejects writes that do not submit its lock token in
+        // an `If` header. COPY checks its destination in `extract_dest`, while
+        // LOCK and UNLOCK manage the lock table themselves.
+        let lock_recursive = match method.as_str() {
+            "PUT" | "PATCH" | "MKCOL" | "PROPPATCH" => Some(false),
+            "DELETE" | "MOVE" => Some(true),
+            _ => None,
+        };
+        if let Some(recursive) = lock_recursive {
+            let if_header = headers
+                .get("if")
+                .and_then(|v| v.to_str().ok())
+                .and_then(IfHeader::parse);
+            if let Some(conflict) = self
+                .locks
+                .conflicts(&relative_path, if_header.as_ref(), recursive)
+                .into_iter()
+                .next()
+            {
+                respond_locked(&mut res, &conflict.root);
+                return Ok(res);
+            }
+        }
+
         match method {
             Method::GET | Method::HEAD => {
                 if is_dir {
@@ -534,7 +562,10 @@ impl Server {
                     if is_dir && Self::has_restricted_descendant(&access_paths) {
                         DuckFsErrorCode::ReadonlyDescendant.respond(&mut res);
                     } else if check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
-                        self.handle_delete(path, is_dir, &mut res).await?
+                        self.handle_delete(path, is_dir, &mut res).await?;
+                        if res.status().is_success() {
+                            self.locks.remove_subtree(&relative_path);
+                        }
                     }
                 } else {
                     status_not_found(&mut res);
@@ -622,23 +653,23 @@ impl Server {
                     } else if is_dir && Self::has_restricted_descendant(&access_paths) {
                         DuckFsErrorCode::ReadonlyDescendant.respond(&mut res);
                     } else if check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
-                        self.handle_move(path, &req, &mut res).await?
+                        self.handle_move(path, &req, &mut res).await?;
+                        if res.status().is_success() {
+                            if let Some(dest) = self
+                                .extract_destination_header(req.headers())
+                                .and_then(|dest| self.resolve_path(&dest))
+                            {
+                                self.locks.move_subtree(&relative_path, &dest);
+                            }
+                        }
                     }
                 }
                 "LOCK" => {
-                    // Fake lock
-                    if is_file {
-                        let has_auth = authorization.is_some();
-                        self.handle_lock(req_path, has_auth, &mut res).await?;
-                    } else {
-                        status_not_found(&mut res);
-                    }
+                    self.handle_lock(&relative_path, path, req, &mut res)
+                        .await?;
                 }
                 "UNLOCK" => {
-                    // Fake unlock
-                    if is_miss {
-                        status_not_found(&mut res);
-                    }
+                    self.handle_unlock(&relative_path, headers, &mut res);
                 }
                 _ => {
                     DuckFsErrorCode::MethodNotAllowed.respond(&mut res);

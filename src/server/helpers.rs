@@ -359,7 +359,7 @@ pub(super) fn set_webdav_headers(res: &mut Response) {
     res.headers_mut().insert(
         "Allow",
         HeaderValue::from_static(
-            "GET,HEAD,PUT,OPTIONS,DELETE,PATCH,PROPFIND,COPY,MOVE,CHECKAUTH,LOGOUT",
+            "GET,HEAD,PUT,OPTIONS,DELETE,PATCH,PROPFIND,COPY,MOVE,LOCK,UNLOCK,CHECKAUTH,LOGOUT",
         ),
     );
     res.headers_mut()

@@ -1330,6 +1330,353 @@ function renameSelectedPaths() {
   openBulkRenameModal();
 }
 
+/* Drag and drop move */
+
+const PATH_DRAG_MIME = "application/x-duck-fs-paths";
+const PATH_DRAG_TEXT_MIME = "text/plain";
+
+/** @type {{ sources: string[], action: "move" } | null} */
+let pathDragState = null;
+/** @type {Element|null} */
+let pathDropTarget = null;
+/** @type {HTMLElement|null} */
+let pathDragGhost = null;
+
+function canMovePathItem(file) {
+  return !!(file && file.allow_upload && file.allow_delete);
+}
+
+/**
+ * True while one of our own path drags is in progress. Used to keep the
+ * upload dropzone from hijacking (or cancelling) the internal drag.
+ */
+function isInternalPathDrag() {
+  return !!pathDragState;
+}
+
+/**
+ * Whether `child` is `parent` itself or lives below it.
+ * @param {string} parent
+ * @param {string} child
+ */
+function pathIsSameOrInside(parent, child) {
+  const parentPath = normalizeHref(parent);
+  const childPath = normalizeHref(child);
+  if (parentPath === "/") return true;
+  return childPath === parentPath || childPath.startsWith(`${parentPath}/`);
+}
+
+/**
+ * Build move jobs for a drop, skipping no-ops and drops into the dragged
+ * folder itself or one of its descendants.
+ * @param {string[]} sources
+ * @param {string} destinationDir
+ */
+function buildMoveJobs(sources, destinationDir) {
+  const dir = normalizeHref(destinationDir);
+  const jobs = [];
+  for (const source of sources) {
+    const name = rootPathBaseName(source);
+    if (!name) continue;
+    if (pathIsSameOrInside(source, dir)) continue;
+    const destination = joinRootPath(dir, name);
+    if (destination === source) continue;
+    jobs.push({ source, destination });
+  }
+  return jobs;
+}
+
+/**
+ * Paths to drag for a row: the whole selection when the row is selected,
+ * otherwise just the row. Read-only entries never start a drag.
+ * @param {number} index
+ */
+function dragSourcesForIndex(index) {
+  const file = DATA.paths && DATA.paths[index];
+  if (!file) return [];
+  if (selectedIndexes.has(index)) {
+    const entries = selectedEntries();
+    if (
+      entries.length > 0 &&
+      entries.every((entry) => canMovePathItem(entry.file))
+    ) {
+      return entries.map((entry) => joinRootPath(DATA.href, entry.file.name));
+    }
+    return [];
+  }
+  if (!canMovePathItem(file)) return [];
+  return [joinRootPath(DATA.href, file.name)];
+}
+
+function pathRowFromEvent(event) {
+  return event.target.closest("tr[data-path-index], .path-card[data-path-index]");
+}
+
+/**
+ * The folder a row can receive drops into, or null when it is not a folder
+ * the current account may write to.
+ * @param {Element|null} row
+ */
+function rowDropDestination(row) {
+  if (!row || !DATA.paths) return null;
+  const file = DATA.paths[Number(row.dataset.pathIndex)];
+  if (!file || !isDirectoryPathType(file.path_type)) return null;
+  if (!file.allow_upload) return null;
+  return joinRootPath(DATA.href, file.name);
+}
+
+function writePathDragData(dataTransfer, sources) {
+  if (!dataTransfer) return;
+  dataTransfer.effectAllowed = "move";
+  dataTransfer.setData(
+    PATH_DRAG_MIME,
+    JSON.stringify({ action: "move", sources }),
+  );
+  dataTransfer.setData(PATH_DRAG_TEXT_MIME, sources.join("\n"));
+}
+
+/**
+ * Read the dragged paths back from a drop. Prefers the JSON payload and
+ * falls back to newline separated absolute paths in text/plain.
+ * @param {DataTransfer|null} dataTransfer
+ */
+function readPathDragData(dataTransfer) {
+  if (!dataTransfer) return null;
+  const types = Array.from(dataTransfer.types || []);
+  const hasPathType = types.includes(PATH_DRAG_MIME);
+  /** @type {string[]} */
+  let sources = [];
+  const raw = hasPathType ? dataTransfer.getData(PATH_DRAG_MIME) : "";
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.sources)) sources = parsed.sources;
+    } catch {}
+  }
+  if (sources.length === 0 && hasPathType) {
+    const text = dataTransfer.getData(PATH_DRAG_TEXT_MIME);
+    if (text) {
+      const lines = text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (lines.length > 0 && lines.every((line) => line.startsWith("/"))) {
+        sources = lines;
+      }
+    }
+  }
+  sources = sources.filter(
+    (source) => typeof source === "string" && source.startsWith("/"),
+  );
+  if (sources.length === 0) return null;
+  return { action: "move", sources };
+}
+
+function droppedPathSources(event) {
+  if (pathDragState) return pathDragState.sources;
+  const payload = readPathDragData(event.dataTransfer);
+  return payload ? payload.sources : [];
+}
+
+function showPathDragGhost(dataTransfer, sources) {
+  clearPathDragGhost();
+  if (!dataTransfer || typeof dataTransfer.setDragImage !== "function") return;
+  const ghost = document.createElement("div");
+  ghost.className = "path-drag-ghost";
+  const label =
+    sources.length === 1
+      ? escapeHtml(rootPathBaseName(sources[0]))
+      : `<span class="path-drag-ghost-label">Move</span><span class="path-drag-ghost-count">${sources.length}</span>`;
+  ghost.innerHTML = `<span class="path-drag-ghost-icon">${ICONS.move}</span>${sources.length === 1 ? `<span class="path-drag-ghost-label">${label}</span>` : label}`;
+  document.body.appendChild(ghost);
+  pathDragGhost = ghost;
+  try {
+    dataTransfer.setDragImage(ghost, 12, 12);
+  } catch {}
+}
+
+function clearPathDragGhost() {
+  if (pathDragGhost && pathDragGhost.parentNode) {
+    pathDragGhost.parentNode.removeChild(pathDragGhost);
+  }
+  pathDragGhost = null;
+}
+
+function markDraggingSources(sources) {
+  clearDraggingSources();
+  document
+    .querySelectorAll("tr[data-path-index], .path-card[data-path-index]")
+    .forEach((el) => {
+      const file = DATA.paths && DATA.paths[Number(el.dataset.pathIndex)];
+      if (!file) return;
+      if (sources.includes(joinRootPath(DATA.href, file.name))) {
+        el.classList.add("path-dragging");
+      }
+    });
+}
+
+function clearDraggingSources() {
+  document.querySelectorAll(".path-dragging").forEach((el) => {
+    el.classList.remove("path-dragging");
+  });
+}
+
+function setPathDropTarget(target) {
+  if (pathDropTarget === target) return;
+  clearPathDropTarget();
+  pathDropTarget = target || null;
+  if (pathDropTarget) pathDropTarget.classList.add("path-drop-target");
+}
+
+function clearPathDropTarget() {
+  if (pathDropTarget) pathDropTarget.classList.remove("path-drop-target");
+  pathDropTarget = null;
+}
+
+function handlePathDragStart(event) {
+  if (!DATA || DATA.kind !== "Index" || !event.dataTransfer) return;
+  const row = pathRowFromEvent(event);
+  if (!row) return;
+  const index = Number(row.dataset.pathIndex);
+  const sources = dragSourcesForIndex(index);
+  if (sources.length === 0) {
+    event.preventDefault();
+    if (selectedIndexes.has(index)) {
+      showToast("Cannot move: some selected items are read-only", "warning");
+    }
+    return;
+  }
+  pathDragState = { sources, action: "move" };
+  writePathDragData(event.dataTransfer, sources);
+  markDraggingSources(sources);
+  showPathDragGhost(event.dataTransfer, sources);
+  clearPathDropTarget();
+}
+
+function handlePathDragEnd() {
+  pathDragState = null;
+  clearPathDropTarget();
+  clearPathDragGhost();
+  clearDraggingSources();
+}
+
+function handlePathDragKeydown(event) {
+  if (event.key !== "Escape" || !pathDragState) return;
+  pathDragState = null;
+  clearPathDropTarget();
+  clearPathDragGhost();
+  clearDraggingSources();
+}
+
+function handlePathDragOver(event) {
+  if (!pathDragState) return;
+  const row = pathRowFromEvent(event);
+  const destinationDir = rowDropDestination(row);
+  if (
+    !destinationDir ||
+    buildMoveJobs(pathDragState.sources, destinationDir).length === 0
+  ) {
+    if (pathDropTarget && (!row || pathDropTarget === row)) {
+      clearPathDropTarget();
+    }
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  setPathDropTarget(row);
+}
+
+function handlePathDragLeave(event) {
+  if (!pathDropTarget) return;
+  if (pathDropTarget.contains(event.relatedTarget)) return;
+  clearPathDropTarget();
+}
+
+/**
+ * Swallow drops outside row/breadcrumb targets so the browser never falls
+ * back to its own drop action (e.g. navigating to a dragged link).
+ */
+function handleDocumentPathDragOver(event) {
+  if (!pathDragState) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+}
+
+function handleDocumentPathDrop(event) {
+  if (!pathDragState) return;
+  event.preventDefault();
+}
+
+async function handlePathDrop(event) {
+  const row = pathRowFromEvent(event);
+  const destinationDir = rowDropDestination(row);
+  if (!destinationDir) return;
+  const jobs = buildMoveJobs(droppedPathSources(event), destinationDir);
+  if (jobs.length === 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  clearPathDropTarget();
+  await runTransferJobs("move", jobs);
+}
+
+function breadcrumbDropLink(event) {
+  return event.target.closest(".breadcrumb > a[data-drop-path]");
+}
+
+function handleBreadcrumbDragOver(event) {
+  if (!pathDragState) return;
+  const link = breadcrumbDropLink(event);
+  if (!link) return;
+  const jobs = buildMoveJobs(pathDragState.sources, link.dataset.dropPath);
+  if (jobs.length === 0) {
+    if (pathDropTarget === link) clearPathDropTarget();
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  setPathDropTarget(link);
+}
+
+function handleBreadcrumbDragLeave(event) {
+  if (!pathDropTarget || !pathDropTarget.matches(".breadcrumb > a")) return;
+  if (pathDropTarget.contains(event.relatedTarget)) return;
+  clearPathDropTarget();
+}
+
+async function handleBreadcrumbDrop(event) {
+  const link = breadcrumbDropLink(event);
+  if (!link) return;
+  const jobs = buildMoveJobs(droppedPathSources(event), link.dataset.dropPath);
+  if (jobs.length === 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  clearPathDropTarget();
+  await runTransferJobs("move", jobs);
+}
+
+function setupPathDragAndDrop() {
+  if (!DATA || DATA.kind !== "Index") return;
+  for (const container of [$pathsTableBody, $pathsGrid]) {
+    if (!container) continue;
+    container.addEventListener("dragstart", handlePathDragStart);
+    container.addEventListener("dragover", handlePathDragOver);
+    container.addEventListener("dragleave", handlePathDragLeave);
+    container.addEventListener("drop", handlePathDrop);
+  }
+  document.addEventListener("dragend", handlePathDragEnd);
+  document.addEventListener("keydown", handlePathDragKeydown);
+  document.addEventListener("dragover", handleDocumentPathDragOver);
+  document.addEventListener("drop", handleDocumentPathDrop);
+  const $breadcrumb = document.querySelector(".breadcrumb");
+  if ($breadcrumb) {
+    $breadcrumb.addEventListener("dragover", handleBreadcrumbDragOver);
+    $breadcrumb.addEventListener("dragleave", handleBreadcrumbDragLeave);
+    $breadcrumb.addEventListener("drop", handleBreadcrumbDrop);
+  }
+}
+
 /* Context menu */
 
 const CONTEXT_MENU_MARGIN = 8;
@@ -2551,14 +2898,15 @@ function addBreadcrumb(href, uri_prefix) {
     if (i === 0) {
       $breadcrumb.insertAdjacentHTML(
         "beforeend",
-        `<a href="${path}" title="Root">${ICONS.home}</a>`,
+        `<a href="${path}" title="Root" data-drop-path="/">${ICONS.home}</a>`,
       );
     } else if (i === len - 1) {
       $breadcrumb.insertAdjacentHTML("beforeend", `<b>${encodedName}</b>`);
     } else {
+      const dropPath = `/${parts.slice(1, i + 1).join("/")}`;
       $breadcrumb.insertAdjacentHTML(
         "beforeend",
-        `<a href="${path}">${encodedName}</a>`,
+        `<a href="${path}" data-drop-path="${escapeHtml(dropPath)}">${encodedName}</a>`,
       );
     }
     if (i !== len - 1) {
@@ -2593,6 +2941,7 @@ async function setupIndexPage() {
   renderPathsTableHead();
   renderPathsTableBody();
   setupSelectionMode();
+  setupPathDragAndDrop();
   setupContextMenu();
   setupPreview();
   setupKeyboardShortcuts();
@@ -2866,11 +3215,12 @@ function addPath(file, index, showMove, showCopy, showDelete) {
     previewKind(file) === "image"
       ? `<div class="path-icon path-thumb" data-path-type="${escapeHtml(file.path_type)}"><img class="path-thumb-img" src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async"></div>`
       : `<div class="path-icon">${getPathSvg(file.path_type)}</div>`;
+  const draggableAttr = canMove ? ' draggable="true"' : "";
 
   $pathsTableBody.insertAdjacentHTML(
     "beforeend",
     `
-<tr id="addPath${index}" data-path-index="${index}" tabindex="0">
+<tr id="addPath${index}" data-path-index="${index}" tabindex="0"${draggableAttr}>
   <td class="cell-select">
     <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
   </td>
@@ -2889,7 +3239,7 @@ function addPath(file, index, showMove, showCopy, showDelete) {
   $pathsGrid.insertAdjacentHTML(
     "beforeend",
     `
-<div class="path-card" id="gridPath${index}" data-path-index="${index}" tabindex="0">
+<div class="path-card" id="gridPath${index}" data-path-index="${index}" tabindex="0"${draggableAttr}>
   <div class="path-card-select">
     <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
   </div>
@@ -3250,21 +3600,25 @@ function setupDropzone() {
     "drop",
   ].forEach((name) => {
     document.addEventListener(name, (e) => {
+      if (isInternalPathDrag()) return;
       e.preventDefault();
       e.stopPropagation();
     });
   });
   document.addEventListener("drop", async (e) => {
-    if (!e.dataTransfer.items[0].webkitGetAsEntry) {
+    if (isInternalPathDrag()) return;
+    const items = e.dataTransfer ? e.dataTransfer.items : null;
+    if (!items || items.length === 0) return;
+    if (!items[0].webkitGetAsEntry) {
       const files = Array.from(e.dataTransfer.files).filter((v) => v.size > 0);
       for (const file of files) {
         new Uploader(file, []).upload();
       }
     } else {
       const entries = [];
-      const len = e.dataTransfer.items.length;
+      const len = items.length;
       for (let i = 0; i < len; i++) {
-        entries.push(e.dataTransfer.items[i].webkitGetAsEntry());
+        entries.push(items[i].webkitGetAsEntry());
       }
       addFileEntries(entries, []);
     }
@@ -4905,13 +5259,12 @@ async function collectPasteConflicts(jobs) {
     }
     return dirCache.get(dir);
   };
-  const currentDir = normalizeHref(DATA.href);
   const conflicts = [];
   for (const job of conflicting) {
     const name = rootPathBaseName(job.source);
     const [sourceMap, destMap] = await Promise.all([
       getDirMap(dirOfPath(job.source)),
-      getDirMap(currentDir),
+      getDirMap(dirOfPath(job.destination)),
     ]);
     conflicts.push({
       ...job,
@@ -4978,7 +5331,7 @@ function renderConflictModal(conflicts) {
   const list = document.getElementById("conflictList");
   if (summary) {
     const count = conflicts.length;
-    summary.textContent = `${count} ${count === 1 ? "item already exists" : "items already exist"} in this folder. Choose how to handle the conflict${count === 1 ? "" : "s"}:`;
+    summary.textContent = `${count} ${count === 1 ? "item already exists" : "items already exist"} in the destination folder. Choose how to handle the conflict${count === 1 ? "" : "s"}:`;
   }
   if (!list) return;
   const shown = conflicts.slice(0, 5);
@@ -5056,6 +5409,16 @@ async function pasteClipboard() {
     return;
   }
 
+  await runTransferJobs(action, jobs);
+}
+
+/**
+ * Run copy/move jobs as background tasks. Asks for a conflict policy first
+ * when any destination already exists, and reports per-item failures.
+ * @param {"copy" | "move"} action
+ * @param {{ source: string, destination: string }[]} jobs
+ */
+async function runTransferJobs(action, jobs) {
   try {
     await checkAuth();
     const conflicts = await collectPasteConflicts(jobs);
@@ -5082,7 +5445,11 @@ async function pasteClipboard() {
         failures.push({ job, err });
       }
     }
-    if (action === "move" && startedSources.length > 0) {
+    if (
+      action === "move" &&
+      clipboardState?.action === "move" &&
+      startedSources.length > 0
+    ) {
       removeClipboardSources(startedSources);
     }
     if (started > 0) {

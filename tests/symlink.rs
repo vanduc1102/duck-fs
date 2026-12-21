@@ -250,7 +250,7 @@ fn symlink_outside_root_follows_request_path(
 /// Archives and searches must not include links whose target is not readable.
 #[cfg(unix)]
 #[rstest]
-fn zip_skips_denied_symlink(
+fn archive_skips_denied_symlink(
     #[with(&["--auth", "alice:alice@/public:rw", "--allow-archive", "-A"])] server: TestServer,
 ) -> Result<(), Error> {
     std::fs::create_dir_all(server.path().join("public"))?;
@@ -270,6 +270,18 @@ fn zip_skips_denied_symlink(
     let mut names = vec![];
     for index in 0..archive.len() {
         names.push(archive.by_index(index)?.name()?.to_string());
+    }
+    assert!(names.iter().any(|name| name == "legit.txt"));
+    assert!(!names.iter().any(|name| name.contains("secret")));
+
+    let resp = fetch!(b"GET", format!("{}public/?tar", server.url()))
+        .basic_auth("alice", Some("alice"))
+        .send()?;
+    assert_eq!(resp.status(), 200);
+    let mut archive = tar::Archive::new(std::io::Cursor::new(resp.bytes()?));
+    let mut names = vec![];
+    for entry in archive.entries()? {
+        names.push(entry?.path()?.to_string_lossy().into_owned());
     }
     assert!(names.iter().any(|name| name == "legit.txt"));
     assert!(!names.iter().any(|name| name.contains("secret")));

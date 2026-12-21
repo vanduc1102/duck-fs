@@ -157,6 +157,120 @@ fn get_dir_zip_keeps_directories(
 }
 
 #[rstest]
+fn head_dir_tar(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    for (format, content_type) in [("tar", "application/x-tar"), ("tar.gz", "application/gzip")] {
+        let resp = fetch!(b"HEAD", format!("{}?{format}", server.url())).send()?;
+        assert_eq!(resp.status(), 200);
+        assert_eq!(resp.headers().get("content-type").unwrap(), content_type);
+        assert!(resp.headers().contains_key("content-disposition"));
+        assert_eq!(resp.text()?, "");
+    }
+    Ok(())
+}
+
+#[rstest]
+fn get_dir_tar_formats(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    use std::collections::BTreeMap;
+    use std::io::Cursor;
+    use std::path::Path;
+
+    fn collect_tree(root: &Path) -> std::io::Result<BTreeMap<String, (bool, Vec<u8>)>> {
+        fn walk(
+            root: &Path,
+            path: &Path,
+            out: &mut BTreeMap<String, (bool, Vec<u8>)>,
+        ) -> std::io::Result<()> {
+            for entry in std::fs::read_dir(path)? {
+                let entry = entry?;
+                let path = entry.path();
+                let meta = std::fs::symlink_metadata(&path)?;
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let is_dir = meta.is_dir();
+                let content = if is_dir {
+                    Vec::new()
+                } else {
+                    std::fs::read(&path)?
+                };
+                out.insert(rel, (is_dir, content));
+                if is_dir {
+                    walk(root, &path, out)?;
+                }
+            }
+            Ok(())
+        }
+        let mut out = BTreeMap::new();
+        walk(root, root, &mut out)?;
+        Ok(out)
+    }
+
+    let resp = reqwest::blocking::get(format!("{}?tar", server.url()))?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        resp.headers().get("content-type").unwrap(),
+        "application/x-tar"
+    );
+    assert!(resp
+        .headers()
+        .get("content-disposition")
+        .unwrap()
+        .to_str()?
+        .contains(".tar"));
+    let tar_bytes = resp.bytes()?;
+    let tar_root = assert_fs::TempDir::new()?;
+    tar::Archive::new(Cursor::new(&tar_bytes)).unpack(tar_root.path())?;
+
+    let resp = reqwest::blocking::get(format!("{}?tar.gz", server.url()))?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        resp.headers().get("content-type").unwrap(),
+        "application/gzip"
+    );
+    assert!(resp
+        .headers()
+        .get("content-disposition")
+        .unwrap()
+        .to_str()?
+        .contains(".tar.gz"));
+    let tar_gz_bytes = resp.bytes()?;
+    let tar_gz_root = assert_fs::TempDir::new()?;
+    tar::Archive::new(flate2::read::GzDecoder::new(Cursor::new(&tar_gz_bytes)))
+        .unpack(tar_gz_root.path())?;
+
+    let source = collect_tree(server.path())?;
+    let tar_tree = collect_tree(tar_root.path())?;
+    let tar_gz_tree = collect_tree(tar_gz_root.path())?;
+    assert_eq!(tar_tree, source);
+    assert_eq!(tar_gz_tree, source);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+
+        for root in [tar_root.path(), tar_gz_root.path()] {
+            for rel in tar_tree.keys() {
+                let archived = std::fs::symlink_metadata(root.join(rel))?;
+                let original = std::fs::symlink_metadata(server.path().join(rel))?;
+                assert_eq!(
+                    archived.mode() & 0o777,
+                    original.mode() & 0o777,
+                    "{rel} should keep its permissions"
+                );
+                assert_eq!(
+                    archived.mtime(),
+                    original.mtime(),
+                    "{rel} should keep its modification time"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[rstest]
 fn get_dir_search(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
     let resp = reqwest::blocking::get(format!("{}?q={}", server.url(), "test.html"))?;
     assert_eq!(resp.status(), 200);

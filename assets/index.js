@@ -1533,6 +1533,12 @@ function runContextMenuAction(action, target) {
     case "download":
       downloadItem(index);
       break;
+    case "download-tar":
+      downloadItem(index, "tar");
+      break;
+    case "download-tar-gz":
+      downloadItem(index, "tar.gz");
+      break;
     case "view":
       openPathWithQuery(index, "view");
       break;
@@ -1596,6 +1602,12 @@ function runContextMenuAction(action, target) {
     case "download-folder":
       downloadCurrentFolder();
       break;
+    case "download-folder-tar":
+      downloadCurrentFolder("tar");
+      break;
+    case "download-folder-tar-gz":
+      downloadCurrentFolder("tar.gz");
+      break;
     case "cleanup":
       document.querySelector(".cleanup-temp")?.click();
       break;
@@ -1623,26 +1635,26 @@ function openPathWithQuery(index, query) {
   window.open(`${newUrl(file.name)}?${query}`, "_blank", "noopener");
 }
 
-async function downloadItem(index) {
+async function downloadItem(index, format = "zip") {
   const file = DATA.paths && DATA.paths[index];
   if (!file) return;
   const isDir = isDirectoryPathType(file.path_type);
   if (isDir && !DATA.allow_archive) return;
-  const url = newUrl(file.name) + (isDir ? "/?zip" : "");
+  const url = newUrl(file.name) + (isDir ? `/?${format}` : "");
   try {
     const downloadUrl = await withDownloadToken(url);
-    triggerDownload(downloadUrl, isDir ? `${file.name}.zip` : file.name);
+    triggerDownload(downloadUrl, isDir ? `${file.name}.${format}` : file.name);
   } catch (err) {
     alert(`Failed to download, ${err.message}`);
   }
 }
 
-async function downloadCurrentFolder() {
+async function downloadCurrentFolder(format = "zip") {
   if (!DATA || !DATA.allow_archive) return;
   try {
-    const downloadUrl = await withDownloadToken(baseUrl() + "?zip");
+    const downloadUrl = await withDownloadToken(baseUrl() + `?${format}`);
     const name = rootPathBaseName(DATA.href) || "download";
-    triggerDownload(downloadUrl, `${name}.zip`);
+    triggerDownload(downloadUrl, `${name}.${format}`);
   } catch (err) {
     alert(`Failed to download, ${err.message}`);
   }
@@ -1707,6 +1719,8 @@ function itemContextMenuHtml(index) {
     if (DATA.allow_archive) {
       parts.push(
         contextMenuItem("download", ICONS.download, "Download as .zip"),
+        contextMenuItem("download-tar", ICONS.download, "Download as .tar"),
+        contextMenuItem("download-tar-gz", ICONS.download, "Download as .tar.gz"),
       );
     }
   } else {
@@ -1951,6 +1965,16 @@ function backgroundContextMenuHtml() {
         "download-folder",
         ICONS.download,
         "Download folder as .zip",
+      ),
+      contextMenuItem(
+        "download-folder-tar",
+        ICONS.download,
+        "Download folder as .tar",
+      ),
+      contextMenuItem(
+        "download-folder-tar-gz",
+        ICONS.download,
+        "Download folder as .tar.gz",
       ),
     );
   }
@@ -2709,6 +2733,7 @@ function setupIndexDownload() {
   const $download = document.querySelector(".download");
   if (!$download) return;
   $download.classList.remove("hidden");
+  const $formats = document.querySelector(".download-formats");
   if (DATA.allow_archive) {
     $download.href = baseUrl() + "?zip";
     $download.title = "Download folder as a .zip file";
@@ -2716,12 +2741,19 @@ function setupIndexDownload() {
     $download.classList.remove("disabled");
     $download.setAttribute("aria-disabled", "false");
     $download.tabIndex = 0;
+    if ($formats) {
+      $formats.classList.remove("hidden");
+      $formats.querySelectorAll("[data-download-format]").forEach((item) => {
+        item.href = `${baseUrl()}?${item.dataset.downloadFormat}`;
+      });
+    }
   } else {
     $download.removeAttribute("href");
     $download.classList.add("disabled");
     $download.setAttribute("aria-disabled", "true");
     $download.tabIndex = -1;
     $download.title = "Archive download is disabled";
+    $formats?.classList.add("hidden");
   }
 }
 

@@ -16,6 +16,7 @@ use async_deflate_zip::{CompressionLevel, EntryOptions, ZipWriter};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use bytes::Bytes;
 use chrono::{LocalResult, TimeZone, Utc};
+use flate2::{write::GzEncoder, Compression};
 use futures_util::{pin_mut, TryStreamExt};
 use headers::{
     AcceptRanges, AccessControlAllowOrigin, CacheControl, ContentLength, ContentType, ETag,
@@ -44,10 +45,11 @@ use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR};
 use std::sync::atomic::{self, AtomicBool};
 use std::sync::Arc;
 use std::time::SystemTime;
+use tar::{Builder as TarBuilder, EntryType as TarEntryType, Header as TarHeader};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWrite};
 use tokio::{fs, io};
 
-use tokio_util::io::{ReaderStream, StreamReader};
+use tokio_util::io::{ReaderStream, StreamReader, SyncIoBridge};
 use uuid::Uuid;
 use walkdir::{DirEntry, WalkDir};
 use xml::escape::escape_str_pcdata;
@@ -289,6 +291,7 @@ impl Server {
         }
 
         let head_only = method == Method::HEAD || method == Method::OPTIONS;
+        let archive_format = ArchiveFormat::from_query(&query_params);
 
         if has_query_flag(&query_params, "tokengen") {
             // A share token must not be able to mint another token, otherwise a
@@ -374,14 +377,10 @@ impl Server {
             Method::GET | Method::HEAD => {
                 if is_dir {
                     if render_try_index {
-                        if allow_archive && has_query_flag(&query_params, "zip") {
-                            if !allow_archive {
-                                self.handle_not_found(&query_params, head_only, &mut res)
-                                    .await?;
-                                return Ok(res);
-                            }
-                            self.handle_zip_dir(
+                        if let Some(format) = archive_format.filter(|_| allow_archive) {
+                            self.handle_archive_dir(
                                 path,
+                                format,
                                 head_only,
                                 user.clone(),
                                 access_paths,
@@ -421,13 +420,20 @@ impl Server {
                             &mut res,
                         )
                         .await?;
-                    } else if has_query_flag(&query_params, "zip") {
+                    } else if let Some(format) = archive_format {
                         if !allow_archive {
                             DuckFsErrorCode::ArchiveDisabled.respond(&mut res);
                             return Ok(res);
                         }
-                        self.handle_zip_dir(path, head_only, user.clone(), access_paths, &mut res)
-                            .await?;
+                        self.handle_archive_dir(
+                            path,
+                            format,
+                            head_only,
+                            user.clone(),
+                            access_paths,
+                            &mut res,
+                        )
+                        .await?;
                     } else if allow_search && query_params.contains_key("q") {
                         self.handle_search_dir(
                             path,

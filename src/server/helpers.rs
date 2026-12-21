@@ -140,6 +140,81 @@ pub(super) fn res_multistatus(res: &mut Response, content: &str) {
     ));
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ArchiveFormat {
+    Zip,
+    Tar,
+    TarGz,
+}
+
+impl ArchiveFormat {
+    /// Detect the requested archive format from the query flags
+    /// (`?zip`, `?tar`, `?tar.gz`).
+    pub(super) fn from_query(query_params: &HashMap<String, String>) -> Option<Self> {
+        if has_query_flag(query_params, "zip") {
+            Some(Self::Zip)
+        } else if has_query_flag(query_params, "tar.gz") {
+            Some(Self::TarGz)
+        } else if has_query_flag(query_params, "tar") {
+            Some(Self::Tar)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn extension(self) -> &'static str {
+        match self {
+            Self::Zip => "zip",
+            Self::Tar => "tar",
+            Self::TarGz => "tar.gz",
+        }
+    }
+
+    pub(super) fn content_type(self) -> &'static str {
+        match self {
+            Self::Zip => "application/zip",
+            Self::Tar => "application/x-tar",
+            Self::TarGz => "application/gzip",
+        }
+    }
+}
+
+/// Collect the entries of `dir` that may be included in an archive, applying
+/// the same hidden/symlink/auth filtering as directory listings.
+async fn collect_archive_paths(
+    dir: &Path,
+    access_paths: AccessPaths,
+    hidden: &[String],
+    follow_symlinks: bool,
+    serve_path: PathBuf,
+    auth: AccessControl,
+    user: Option<String>,
+    running: Arc<AtomicBool>,
+) -> Result<Vec<PathBuf>> {
+    let hidden = Arc::new(hidden.to_vec());
+    let paths = tokio::task::spawn(collect_dir_entries(
+        access_paths,
+        running,
+        dir.to_path_buf(),
+        hidden,
+        follow_symlinks,
+        serve_path,
+        auth,
+        user,
+        |x| {
+            // Include both files and directories. Symbolic links are already
+            // resolved by `follow_links`, so `file_type` reports the target's
+            // type.
+            x.path().symlink_metadata().is_ok() && {
+                let file_type = x.file_type();
+                file_type.is_file() || file_type.is_dir()
+            }
+        },
+    ))
+    .await?;
+    Ok(paths)
+}
+
 pub(super) async fn zip_dir<W: AsyncWrite + Unpin>(
     writer: &mut W,
     dir: &Path,
@@ -152,26 +227,16 @@ pub(super) async fn zip_dir<W: AsyncWrite + Unpin>(
     user: Option<String>,
     running: Arc<AtomicBool>,
 ) -> Result<()> {
-    let hidden = Arc::new(hidden.to_vec());
-    let zip_paths = tokio::task::spawn(collect_dir_entries(
+    let zip_paths = collect_archive_paths(
+        dir,
         access_paths,
-        running,
-        dir.to_path_buf(),
         hidden,
         follow_symlinks,
         serve_path,
         auth,
         user,
-        move |x| {
-            // Include both files and directories. Symbolic links are already
-            // resolved by `follow_links`, so `file_type` reports the target's
-            // type.
-            x.path().symlink_metadata().is_ok() && {
-                let file_type = x.file_type();
-                file_type.is_file() || file_type.is_dir()
-            }
-        },
-    ))
+        running,
+    )
     .await?;
     let mut zip = ZipWriter::new(&mut *writer).with_compression_level(compression);
     for zip_path in zip_paths.into_iter() {
@@ -199,6 +264,120 @@ pub(super) async fn zip_dir<W: AsyncWrite + Unpin>(
     }
     zip.finish().await?;
     Ok(())
+}
+
+/// Stream a tar (optionally gzip-compressed) archive of `dir` to `writer`.
+pub(super) async fn tar_dir<W>(
+    writer: W,
+    dir: &Path,
+    access_paths: AccessPaths,
+    hidden: &[String],
+    compression: Compression,
+    follow_symlinks: bool,
+    serve_path: PathBuf,
+    auth: AccessControl,
+    user: Option<String>,
+    running: Arc<AtomicBool>,
+    gzip: bool,
+) -> Result<()>
+where
+    W: AsyncWrite + Unpin + Send + 'static,
+{
+    let tar_paths = collect_archive_paths(
+        dir,
+        access_paths,
+        hidden,
+        follow_symlinks,
+        serve_path,
+        auth,
+        user,
+        running,
+    )
+    .await?;
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || -> Result<()> {
+        let writer = SyncIoBridge::new(writer);
+        if gzip {
+            let encoder = GzEncoder::new(writer, compression);
+            let mut builder = TarBuilder::new(encoder);
+            append_tar_entries(&mut builder, &dir, &tar_paths)?;
+            builder.into_inner()?.finish()?;
+        } else {
+            let mut builder = TarBuilder::new(writer);
+            append_tar_entries(&mut builder, &dir, &tar_paths)?;
+            builder.finish()?;
+        }
+        Ok(())
+    })
+    .await??;
+    Ok(())
+}
+
+fn append_tar_entries<W: std::io::Write>(
+    builder: &mut TarBuilder<W>,
+    dir: &Path,
+    entries: &[PathBuf],
+) -> Result<()> {
+    for entry in entries {
+        let rel = match entry.strip_prefix(dir) {
+            Ok(rel) if !rel.as_os_str().is_empty() => rel,
+            _ => continue,
+        };
+        // Follow symlinks so that a symlinked entry records the permissions
+        // and modification time of its target.
+        let meta = match std::fs::metadata(entry) {
+            Ok(meta) => meta,
+            Err(_) => continue,
+        };
+        let mut header = TarHeader::new_gnu();
+        header.set_mtime(
+            meta.modified()
+                .ok()
+                .and_then(|mtime| mtime.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_secs())
+                .unwrap_or_default(),
+        );
+        set_tar_header_meta(&mut header, &meta);
+        if meta.is_dir() {
+            header.set_entry_type(TarEntryType::Directory);
+            header.set_size(0);
+            let mut name = tar_entry_path(rel).into_os_string();
+            if !name.is_empty() {
+                name.push("/");
+            }
+            builder.append_data(&mut header, PathBuf::from(name), std::io::empty())?;
+        } else if meta.is_file() {
+            header.set_entry_type(TarEntryType::Regular);
+            header.set_size(meta.len());
+            let mut file = match std::fs::File::open(entry) {
+                Ok(file) => file,
+                Err(_) => continue,
+            };
+            builder.append_data(&mut header, tar_entry_path(rel), &mut file)?;
+        }
+    }
+    Ok(())
+}
+
+fn tar_entry_path(path: &Path) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(path.to_string_lossy().replace('\\', "/"))
+    } else {
+        path.to_path_buf()
+    }
+}
+
+#[cfg(unix)]
+fn set_tar_header_meta(header: &mut TarHeader, meta: &Metadata) {
+    use std::os::unix::fs::MetadataExt;
+    header.set_mode(meta.mode() & 0o7777);
+    header.set_uid(meta.uid() as u64);
+    header.set_gid(meta.gid() as u64);
+}
+
+#[cfg(not(unix))]
+fn set_tar_header_meta(header: &mut TarHeader, meta: &Metadata) {
+    header.set_mode(if meta.is_dir() { 0o755 } else { 0o644 });
 }
 
 pub(super) fn extract_cache_headers(meta: &Metadata) -> Option<(ETag, LastModified)> {

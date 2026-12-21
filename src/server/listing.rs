@@ -110,45 +110,69 @@ impl Server {
         .await
     }
 
-    pub(super) async fn handle_zip_dir(
+    pub(super) async fn handle_archive_dir(
         &self,
         path: &Path,
+        format: ArchiveFormat,
         head_only: bool,
         user: Option<String>,
         access_paths: AccessPaths,
         res: &mut Response,
     ) -> Result<()> {
-        let (mut writer, reader) = tokio::io::duplex(BUF_SIZE);
         let filename = try_get_file_name(path)?;
-        set_content_disposition(res, false, &format!("{filename}.zip"))?;
-        res.headers_mut()
-            .insert("content-type", HeaderValue::from_static("application/zip"));
+        set_content_disposition(res, false, &format!("{filename}.{}", format.extension()))?;
+        res.headers_mut().insert(
+            "content-type",
+            HeaderValue::from_static(format.content_type()),
+        );
         if head_only {
             return Ok(());
         }
+        let (writer, reader) = tokio::io::duplex(BUF_SIZE);
         let path = path.to_owned();
         let hidden = self.args.hidden.clone();
         let running = self.running.clone();
-        let compression = self.args.compress.to_compression();
+        let compress = self.args.compress;
         let follow_symlinks = self.args.allow_symlink;
         let serve_path = self.args.serve_path.clone();
         let auth = self.args.auth.clone();
         tokio::spawn(async move {
-            if let Err(e) = zip_dir(
-                &mut writer,
-                &path,
-                access_paths,
-                &hidden,
-                compression,
-                follow_symlinks,
-                serve_path,
-                auth,
-                user,
-                running,
-            )
-            .await
-            {
-                error!("Failed to zip {}, {e}", path.display());
+            let result = match format {
+                ArchiveFormat::Zip => {
+                    let mut writer = writer;
+                    zip_dir(
+                        &mut writer,
+                        &path,
+                        access_paths,
+                        &hidden,
+                        compress.to_compression(),
+                        follow_symlinks,
+                        serve_path,
+                        auth,
+                        user,
+                        running,
+                    )
+                    .await
+                }
+                ArchiveFormat::Tar | ArchiveFormat::TarGz => {
+                    tar_dir(
+                        writer,
+                        &path,
+                        access_paths,
+                        &hidden,
+                        compress.to_gzip_compression(),
+                        follow_symlinks,
+                        serve_path,
+                        auth,
+                        user,
+                        running,
+                        format == ArchiveFormat::TarGz,
+                    )
+                    .await
+                }
+            };
+            if let Err(e) = result {
+                error!("Failed to archive {}, {e}", path.display());
             }
         });
         let reader_stream = ReaderStream::with_capacity(reader, BUF_SIZE);

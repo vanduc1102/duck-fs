@@ -657,36 +657,20 @@ async fn probe_destination(dir: &Path) -> Result<DestinationProbe> {
             });
         }
     };
-    #[cfg(unix)]
-    let file_permissions = {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::Permissions::from_mode(0o644)
-    };
-    #[cfg(not(unix))]
-    let file_permissions = {
-        let mut permissions = std::fs::Permissions::from(true);
-        permissions.set_readonly(false);
-        permissions
-    };
-    #[cfg(unix)]
-    let dir_permissions = {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::Permissions::from_mode(0o755)
-    };
-    #[cfg(not(unix))]
-    let dir_permissions = {
-        let mut permissions = std::fs::Permissions::from(true);
-        permissions.set_readonly(false);
-        permissions
-    };
     let std_file = file.into_std().await;
-    let metadata_ok = std_file.set_modified(SystemTime::now()).is_ok()
-        && tokio::fs::set_permissions(&probe_file, file_permissions)
-            .await
-            .is_ok()
-        && tokio::fs::set_permissions(&probe_dir, dir_permissions)
-            .await
-            .is_ok();
+    #[cfg(unix)]
+    let metadata_ok = {
+        use std::os::unix::fs::PermissionsExt;
+        std_file.set_modified(SystemTime::now()).is_ok()
+            && tokio::fs::set_permissions(&probe_file, std::fs::Permissions::from_mode(0o644))
+                .await
+                .is_ok()
+            && tokio::fs::set_permissions(&probe_dir, std::fs::Permissions::from_mode(0o755))
+                .await
+                .is_ok()
+    };
+    #[cfg(not(unix))]
+    let metadata_ok = std_file.set_modified(SystemTime::now()).is_ok();
     drop(std_file);
     let _ = tokio::fs::remove_file(&probe_file).await;
     let _ = tokio::fs::remove_dir(&probe_dir).await;

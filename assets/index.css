@@ -1049,19 +1049,239 @@ tr.path-drop-target {
   min-height: 50vh;
 }
 
-.editor {
-  width: 100%;
+.editor-shell {
+  --gutter-digits: 2;
+  --gutter-width: calc(var(--gutter-digits) * 1ch + 1.5rem);
+  --editor-pad-x: 0.75rem;
+  --editor-pad-left: calc(var(--gutter-width) + var(--editor-pad-x));
+  position: relative;
   height: calc(100vh - 12rem);
   min-height: 320px;
-  padding: 0.75rem;
   border: 1px solid var(--bs-border-color);
   border-radius: 0.5rem;
   background-color: var(--bs-body-bg);
-  color: var(--bs-body-color);
+  overflow: hidden;
+}
+
+.editor-shell:focus-within {
+  border-color: var(--bs-primary);
+  box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.15);
+}
+
+.editor-highlight,
+.editor {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0.75rem var(--editor-pad-x) 0.75rem var(--editor-pad-left);
+  border: 0;
+  border-radius: 0;
+  font-family: var(--bs-font-monospace);
   font-size: 0.9rem;
   line-height: 1.5;
+  letter-spacing: normal;
+  font-variant-ligatures: none;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.editor-highlight {
+  counter-reset: editor-line;
+  pointer-events: none;
+  color: var(--bs-body-color);
+  background:
+    linear-gradient(
+      to right,
+      var(--bs-tertiary-bg) 0,
+      var(--bs-tertiary-bg) calc(var(--gutter-width) - 1px),
+      var(--bs-border-color) calc(var(--gutter-width) - 1px),
+      var(--bs-border-color) var(--gutter-width),
+      transparent var(--gutter-width)
+    );
+}
+
+.editor-highlight .ln {
+  position: relative;
+  display: block;
+}
+
+.editor-highlight .ln::before {
+  counter-increment: editor-line;
+  content: counter(editor-line);
+  position: absolute;
+  top: 0;
+  left: calc(-1 * var(--editor-pad-left));
+  width: var(--gutter-width);
+  padding-right: 0.5rem;
+  text-align: right;
+  color: var(--bs-secondary-color);
+  user-select: none;
+}
+
+.editor {
+  resize: none;
+  background-color: transparent;
+  color: transparent;
+  caret-color: var(--bs-body-color);
+}
+
+.editor:focus {
   outline: none;
-  resize: vertical;
+  box-shadow: none;
+}
+
+.editor::selection {
+  background-color: rgba(var(--bs-primary-rgb), 0.3);
+  color: transparent;
+}
+
+.editor:read-only {
+  caret-color: transparent;
+}
+
+.save-btn.editor-dirty::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background-color: currentColor;
+  vertical-align: middle;
+}
+
+.save-btn.editor-saving {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+/* Syntax highlighting palette */
+.editor-highlight {
+  --tok-comment: #6a737d;
+  --tok-string: #22863a;
+  --tok-keyword: #d73a49;
+  --tok-number: #005cc5;
+  --tok-key: #005cc5;
+  --tok-type: #6f42c1;
+  --tok-function: #6f42c1;
+  --tok-punct: #57606a;
+  --tok-heading: #0550ae;
+  --tok-link: #0969da;
+  --tok-code: #d73a49;
+  --tok-quote: #57606a;
+  --tok-variable: #b35900;
+  --tok-section: #6639ba;
+  --tok-macro: #b35900;
+  --tok-meta: #6f42c1;
+}
+
+[data-bs-theme="dark"] .editor-highlight {
+  --tok-comment: #8b949e;
+  --tok-string: #a5d6ff;
+  --tok-keyword: #ff7b72;
+  --tok-number: #79c0ff;
+  --tok-key: #79c0ff;
+  --tok-type: #d2a8ff;
+  --tok-function: #d2a8ff;
+  --tok-punct: #8b949e;
+  --tok-heading: #79c0ff;
+  --tok-link: #58a6ff;
+  --tok-code: #ff7b72;
+  --tok-quote: #8b949e;
+  --tok-variable: #ffa657;
+  --tok-section: #d2a8ff;
+  --tok-macro: #ffa657;
+  --tok-meta: #d2a8ff;
+}
+
+.tok-comment {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+
+.tok-string {
+  color: var(--tok-string);
+}
+
+.tok-keyword {
+  color: var(--tok-keyword);
+}
+
+.tok-number {
+  color: var(--tok-number);
+}
+
+.tok-key {
+  color: var(--tok-key);
+}
+
+.tok-type {
+  color: var(--tok-type);
+}
+
+.tok-function {
+  color: var(--tok-function);
+}
+
+.tok-punct {
+  color: var(--tok-punct);
+}
+
+.tok-heading {
+  color: var(--tok-heading);
+  font-weight: 600;
+}
+
+.tok-link {
+  color: var(--tok-link);
+  text-decoration: underline;
+}
+
+.tok-code {
+  color: var(--tok-code);
+}
+
+.tok-quote {
+  color: var(--tok-quote);
+  font-style: italic;
+}
+
+.tok-variable {
+  color: var(--tok-variable);
+}
+
+.tok-section {
+  color: var(--tok-section);
+}
+
+.tok-macro {
+  color: var(--tok-macro);
+}
+
+.tok-meta {
+  color: var(--tok-meta);
+}
+
+.tok-bold {
+  font-weight: 700;
+}
+
+.tok-italic {
+  font-style: italic;
+}
+
+.tok-anchor,
+.tok-tag,
+.tok-attribute {
+  color: var(--tok-type);
 }
 
 .not-editable {

@@ -240,7 +240,10 @@
     </div>
     <div class="editor-page hidden">
       <div class="not-editable alert alert-secondary hidden"></div>
-      <textarea id="editor" class="editor form-control font-monospace hidden" aria-label="Editor" cols="10" spellcheck="false"></textarea>
+      <div class="editor-shell hidden">
+        <pre id="editorHighlight" class="editor-highlight font-monospace" aria-hidden="true"></pre>
+        <textarea id="editor" class="editor font-monospace" aria-label="Editor" cols="10" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="soft"></textarea>
+      </div>
     </div>
   </main>
 
@@ -645,6 +648,30 @@
               <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708" />
             </svg>
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="unsavedModal" tabindex="-1" aria-labelledby="unsavedModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title d-flex align-items-center gap-2" id="unsavedModalLabel">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-exclamation-triangle-fill text-warning flex-shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2" />
+            </svg>
+            Unsaved changes
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-0" id="unsavedModalText">This file has changes that have not been saved yet. What do you want to do?</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" id="unsavedCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" id="unsavedDiscardBtn">Discard</button>
+          <button type="button" class="btn btn-sm btn-primary" id="unsavedSaveBtn">Save</button>
         </div>
       </div>
     </div>

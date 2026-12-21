@@ -12,6 +12,11 @@ struct TaskRequest {
 }
 
 impl Server {
+    /// Background copy/move tasks owned by this server.
+    pub fn tasks(&self) -> &Arc<TaskManager> {
+        &self.tasks
+    }
+
     pub(super) async fn handle_update(
         &self,
         req: Request,

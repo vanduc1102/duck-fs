@@ -224,6 +224,33 @@ pub fn build_cli() -> Command {
                 .help("Set zip compress level [default: low]")
         )
         .arg(
+            Arg::new("max-connections")
+                .env("DUCK_FS_MAX_CONNECTIONS")
+                .hide_env(true)
+                .long("max-connections")
+                .value_parser(value_parser!(usize))
+                .value_name("num")
+                .help("Maximum number of concurrent connections, 0 for unlimited [default: 0]"),
+        )
+        .arg(
+            Arg::new("max-upload-size")
+                .env("DUCK_FS_MAX_UPLOAD_SIZE")
+                .hide_env(true)
+                .long("max-upload-size")
+                .value_parser(value_parser!(u64))
+                .value_name("bytes")
+                .help("Maximum size of an uploaded file in bytes, 0 for unlimited [default: 0]"),
+        )
+        .arg(
+            Arg::new("shutdown-timeout")
+                .env("DUCK_FS_SHUTDOWN_TIMEOUT")
+                .hide_env(true)
+                .long("shutdown-timeout")
+                .value_parser(value_parser!(u64))
+                .value_name("secs")
+                .help("Seconds to wait for in-flight work on shutdown [default: 10]"),
+        )
+        .arg(
             Arg::new("completions")
                 .long("completions")
                 .value_name("shell")
@@ -301,6 +328,19 @@ pub struct Args {
     pub http_logger: HttpLogger,
     pub log_file: Option<PathBuf>,
     pub compress: Compress,
+    /// Concurrent connections allowed before new ones wait in the accept
+    /// backlog. `0` means unlimited.
+    #[default(0)]
+    pub max_connections: usize,
+    /// Largest request payload accepted by `PUT`/`PATCH`, in bytes. `0` means
+    /// unlimited.
+    #[default(0)]
+    pub max_upload_size: u64,
+    /// How long to wait for in-flight connections and background tasks to
+    /// finish after a shutdown signal.
+    #[serde(default = "default_shutdown_timeout")]
+    #[default(default_shutdown_timeout())]
+    pub shutdown_timeout: u64,
     pub tls_cert: Option<PathBuf>,
     pub tls_key: Option<PathBuf>,
 }
@@ -428,6 +468,18 @@ impl Args {
 
         if let Some(compress) = matches.get_one::<Compress>("compress") {
             args.compress = *compress;
+        }
+
+        if let Some(max_connections) = matches.get_one::<usize>("max-connections") {
+            args.max_connections = *max_connections;
+        }
+
+        if let Some(max_upload_size) = matches.get_one::<u64>("max-upload-size") {
+            args.max_upload_size = *max_upload_size;
+        }
+
+        if let Some(shutdown_timeout) = matches.get_one::<u64>("shutdown-timeout") {
+            args.shutdown_timeout = *shutdown_timeout;
         }
 
         #[cfg(feature = "tls")]
@@ -645,6 +697,10 @@ fn default_port() -> u16 {
     5000
 }
 
+fn default_shutdown_timeout() -> u64 {
+    10
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -660,6 +716,53 @@ mod tests {
         assert_eq!(args.serve_path, cwd);
         assert_eq!(args.port, default_port());
         assert_eq!(args.addrs, default_addrs());
+        assert_eq!(args.max_connections, 0);
+        assert_eq!(args.max_upload_size, 0);
+        assert_eq!(args.shutdown_timeout, default_shutdown_timeout());
+    }
+
+    #[test]
+    fn test_resource_limit_args() {
+        let cli = build_cli();
+        let matches = cli
+            .try_get_matches_from(vec![
+                "",
+                "--max-connections",
+                "16",
+                "--max-upload-size",
+                "1024",
+                "--shutdown-timeout",
+                "3",
+            ])
+            .unwrap();
+        let args = Args::parse(matches).unwrap();
+        assert_eq!(args.max_connections, 16);
+        assert_eq!(args.max_upload_size, 1024);
+        assert_eq!(args.shutdown_timeout, 3);
+    }
+
+    #[test]
+    fn test_resource_limit_args_from_config_file() {
+        let tmpdir = assert_fs::TempDir::new().unwrap();
+        let config_file = tmpdir.child("config.yaml");
+        config_file
+            .write_str(
+                r#"
+max-connections: 8
+max-upload-size: 2048
+shutdown-timeout: 5
+"#,
+            )
+            .unwrap();
+
+        let cli = build_cli();
+        let matches = cli
+            .try_get_matches_from(vec!["", "-c", &config_file.to_string_lossy()])
+            .unwrap();
+        let args = Args::parse(matches).unwrap();
+        assert_eq!(args.max_connections, 8);
+        assert_eq!(args.max_upload_size, 2048);
+        assert_eq!(args.shutdown_timeout, 5);
     }
 
     #[test]

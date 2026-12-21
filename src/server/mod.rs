@@ -2,7 +2,7 @@
 
 use crate::auth::{www_authenticate, AccessControl, AccessPaths, AccessPerm, EntryAccess};
 use crate::error::DuckFsErrorCode;
-use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream};
+use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream, SizeLimitedStream};
 use crate::noscript::{detect_noscript, generate_noscript_html};
 use crate::tasks::{ConflictPolicy, TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH};
 use crate::update::{self, UPGRADE_PATH, VERSION_PATH};

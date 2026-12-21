@@ -149,6 +149,14 @@ pub fn build_cli() -> Command {
                 .help("Allow download folders as archive file"),
         )
         .arg(
+            Arg::new("trash")
+                .env("DUCK_FS_TRASH")
+                .hide_env(true)
+                .long("trash")
+                .action(ArgAction::SetTrue)
+                .help("Keep deleted files/folders in a trash for restore"),
+        )
+        .arg(
             Arg::new("allow-hash")
                 .env("DUCK_FS_ALLOW_HASH")
                 .hide_env(true)
@@ -334,6 +342,7 @@ pub struct Args {
     pub allow_archive: bool,
     pub allow_hash: bool,
     pub no_metrics: bool,
+    pub trash: bool,
     pub render_index: bool,
     pub render_spa: bool,
     pub render_try_index: bool,
@@ -472,6 +481,9 @@ impl Args {
         }
         if !args.no_metrics {
             args.no_metrics = matches.get_flag("no-metrics");
+            if !args.trash {
+                args.trash = matches.get_flag("trash");
+            }
         }
         if !args.render_index {
             args.render_index = matches.get_flag("render-index");
@@ -880,6 +892,17 @@ shutdown-timeout: 5
             .unwrap();
         let args = Args::parse(&matches).unwrap();
         assert_eq!(args.hidden, ["tmp", "*.log", "*.lock"]);
+    }
+
+    #[test]
+    fn test_trash_flag() {
+        let cli = build_cli();
+        let matches = cli.try_get_matches_from(vec![""]).unwrap();
+        assert!(!Args::parse(&matches).unwrap().trash);
+
+        let cli = build_cli();
+        let matches = cli.try_get_matches_from(vec!["", "--trash"]).unwrap();
+        assert!(Args::parse(&matches).unwrap().trash);
     }
 
     #[test]

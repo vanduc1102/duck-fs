@@ -7,6 +7,7 @@ use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream, SizeLimi
 use crate::metrics::Metrics;
 use crate::noscript::{detect_noscript, generate_noscript_html};
 use crate::tasks::{ConflictPolicy, TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH};
+use crate::trash::TRASH_PATH;
 use crate::update::{self, UPGRADE_PATH, VERSION_PATH};
 use crate::utils::{
     decode_uri, encode_uri, get_file_name, glob, join_within, parse_range, try_get_file_name,
@@ -64,6 +65,7 @@ mod locks;
 mod metrics;
 mod paths;
 mod tasks_api;
+mod trash_api;
 mod webdav;
 
 use compression::*;
@@ -102,6 +104,9 @@ pub struct Server {
     upgrading: Arc<AtomicBool>,
     locks: LockManager,
     metrics: Arc<Metrics>,
+    /// Serializes restores so the occupancy check and the rename cannot
+    /// interleave and overwrite an entry restored concurrently.
+    trash_lock: tokio::sync::Mutex<()>,
 }
 
 impl Server {
@@ -138,6 +143,7 @@ impl Server {
             upgrading: Arc::new(AtomicBool::new(false)),
             locks: LockManager::new(),
             metrics: Arc::new(Metrics::new()),
+            trash_lock: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -259,18 +265,19 @@ impl Server {
             return Ok(res);
         }
 
+        let authorization = req.headers().get(AUTHORIZATION).cloned();
+        let request_target = req.uri().to_string();
+        let token = req.uri().query().and_then(|query| {
+            form_urlencoded::parse(query.as_bytes())
+                .find(|(key, _)| key == "token")
+                .map(|(_, value)| value.into_owned())
+        });
+
         if relative_path == TASKS_PATH
             || relative_path
                 .strip_prefix(TASKS_PATH)
                 .is_some_and(|rest| rest.starts_with('/'))
         {
-            let authorization = req.headers().get(AUTHORIZATION).cloned();
-            let request_target = req.uri().to_string();
-            let token = req.uri().query().and_then(|query| {
-                form_urlencoded::parse(query.as_bytes())
-                    .find(|(key, _)| key == "token")
-                    .map(|(_, value)| value.into_owned())
-            });
             self.handle_tasks(
                 req,
                 &relative_path,
@@ -303,6 +310,31 @@ impl Server {
             return Ok(res);
         }
 
+        if relative_path == TRASH_PATH
+            || relative_path
+                .strip_prefix(TRASH_PATH)
+                .is_some_and(|rest| rest.starts_with('/'))
+        {
+            self.handle_trash(
+                req,
+                &relative_path,
+                authorization.as_ref(),
+                &request_target,
+                token.as_ref(),
+                &mut res,
+            )
+            .await?;
+            return Ok(res);
+        }
+
+        if crate::trash::is_internal_path(&relative_path) {
+            // The reserved directory only holds server state (trash, ...).
+            // It is never listed, searched, downloaded or written through the
+            // normal file handlers.
+            status_not_found(&mut res);
+            return Ok(res);
+        }
+
         let user_agent = headers
             .get("user-agent")
             .and_then(|v| v.to_str().ok())
@@ -317,8 +349,7 @@ impl Server {
                 .insert(CONNECTION, HeaderValue::from_static("close"));
         }
 
-        let authorization = headers.get(AUTHORIZATION);
-        let request_target = req.uri().to_string();
+        let authorization = authorization.as_ref();
 
         let query = req.uri().query().unwrap_or_default();
         let mut query_params: HashMap<String, String> = form_urlencoded::parse(query.as_bytes())
@@ -651,7 +682,8 @@ impl Server {
                     if is_dir && Self::has_restricted_descendant(&access_paths) {
                         DuckFsErrorCode::ReadonlyDescendant.respond(&mut res);
                     } else if check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
-                        self.handle_delete(path, is_dir, &mut res).await?;
+                        self.handle_delete(path, is_dir, user.as_deref(), &mut res)
+                            .await?;
                         if res.status().is_success() {
                             self.locks.remove_subtree(&relative_path);
                         }
@@ -787,6 +819,7 @@ pub struct IndexData {
     pub allow_delete: bool,
     pub allow_search: bool,
     pub allow_archive: bool,
+    pub allow_trash: bool,
     pub dir_exists: bool,
     pub auth: bool,
     pub user: Option<String>,

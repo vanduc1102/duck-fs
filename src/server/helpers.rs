@@ -535,6 +535,22 @@ pub(super) fn is_hidden(hidden: &[String], file_name: &str, is_dir: bool) -> boo
     })
 }
 
+/// Hidden patterns extended with the reserved internal directory, so walks
+/// (search, archive) never descend into server state such as the trash.
+pub(super) fn hidden_patterns(hidden: &[String]) -> Vec<String> {
+    let mut patterns = hidden.to_vec();
+    patterns.push(crate::trash::INTERNAL_DIR_NAME.to_string());
+    patterns
+}
+
+impl Server {
+    /// Whether an entry name is hidden from listings. The reserved internal
+    /// directory is always hidden, even when it is not in `--hidden`.
+    pub(super) fn is_hidden_entry(&self, name: &str, is_dir: bool) -> bool {
+        name == crate::trash::INTERNAL_DIR_NAME || is_hidden(&self.args().hidden, name, is_dir)
+    }
+}
+
 pub(super) fn set_webdav_headers(res: &mut Response) {
     res.headers_mut().insert(
         "Allow",

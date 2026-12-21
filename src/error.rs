@@ -37,13 +37,17 @@ pub enum DuckFsErrorCode {
     HashDisabled,
     IsADirectory,
     InternalError,
+    TrashDisabled,
     // 404
     ArchiveDisabled,
     TaskNotFound,
+    TrashNotFound,
     // 405
     MissingUploadOffset,
     AlreadyExists,
     MethodNotAllowed,
+    // 409
+    TrashOccupied,
     // 412
     PreconditionFailed,
     DestinationExists,
@@ -74,11 +78,14 @@ impl DuckFsErrorCode {
             HashDisabled => "hash-disabled",
             IsADirectory => "is-a-directory",
             InternalError => "internal-error",
+            TrashDisabled => "trash-disabled",
             ArchiveDisabled => "archive-disabled",
             TaskNotFound => "task-not-found",
+            TrashNotFound => "trash-not-found",
             MissingUploadOffset => "missing-upload-offset",
             AlreadyExists => "already-exists",
             MethodNotAllowed => "method-not-allowed",
+            TrashOccupied => "trash-occupied",
             PreconditionFailed => "precondition-failed",
             DestinationExists => "destination-exists",
             UploadTooLarge => "upload-too-large",
@@ -94,11 +101,12 @@ impl DuckFsErrorCode {
                 StatusCode::BAD_REQUEST
             }
             Forbidden | ReadonlyDescendant | UploadDisabled | DeleteDisabled | HashDisabled
-            | IsADirectory | InternalError => StatusCode::FORBIDDEN,
-            ArchiveDisabled | TaskNotFound => StatusCode::NOT_FOUND,
+            | IsADirectory | InternalError | TrashDisabled => StatusCode::FORBIDDEN,
+            ArchiveDisabled | TaskNotFound | TrashNotFound => StatusCode::NOT_FOUND,
             MissingUploadOffset | AlreadyExists | MethodNotAllowed => {
                 StatusCode::METHOD_NOT_ALLOWED
             }
+            TrashOccupied => StatusCode::CONFLICT,
             PreconditionFailed | DestinationExists => StatusCode::PRECONDITION_FAILED,
             UploadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             TooManyTasks => StatusCode::TOO_MANY_REQUESTS,
@@ -125,12 +133,15 @@ impl DuckFsErrorCode {
             HashDisabled => "Forbidden: hash is disabled",
             IsADirectory => "Forbidden: target is a directory",
             InternalError => "Forbidden: failed to access the directory",
+            TrashDisabled => "Forbidden: trash is disabled",
             ArchiveDisabled => "Not Found",
             TaskNotFound => "Task Not Found",
+            TrashNotFound => "Trash entry not found",
             MissingUploadOffset => "",
             AlreadyExists => "Already exists",
             MethodNotAllowed | PreconditionFailed | DestinationExists => "",
             UploadTooLarge => "Payload Too Large",
+            TrashOccupied => "Restore target already exists",
             TooManyTasks => "Too many background tasks are already pending",
         }
     }
@@ -159,7 +170,7 @@ mod tests {
     #[test]
     fn codes_are_unique() {
         use DuckFsErrorCode::*;
-        const ALL: [DuckFsErrorCode; 25] = [
+        const ALL: [DuckFsErrorCode; 28] = [
             InvalidPath,
             InvalidUploadOffset,
             InvalidDepth,
@@ -176,11 +187,14 @@ mod tests {
             HashDisabled,
             IsADirectory,
             InternalError,
+            TrashDisabled,
             ArchiveDisabled,
             TaskNotFound,
+            TrashNotFound,
             MissingUploadOffset,
             AlreadyExists,
             MethodNotAllowed,
+            TrashOccupied,
             PreconditionFailed,
             DestinationExists,
             UploadTooLarge,

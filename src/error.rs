@@ -26,6 +26,7 @@ pub enum DuckFsErrorCode {
     InvalidDestination,
     InvalidTask,
     InvalidCleanup,
+    UploadDigestMismatch,
     // 403
     Forbidden,
     ReadonlyDescendant,
@@ -61,6 +62,7 @@ impl DuckFsErrorCode {
             InvalidDestination => "invalid-destination",
             InvalidTask => "invalid-task",
             InvalidCleanup => "invalid-cleanup",
+            UploadDigestMismatch => "upload-digest-mismatch",
             Forbidden => "forbidden",
             ReadonlyDescendant => "readonly-descendant",
             UploadDisabled => "upload-disabled",
@@ -84,7 +86,7 @@ impl DuckFsErrorCode {
         use DuckFsErrorCode::*;
         match self {
             InvalidPath | InvalidUploadOffset | InvalidDepth | InvalidDestination | InvalidTask
-            | InvalidCleanup => StatusCode::BAD_REQUEST,
+            | InvalidCleanup | UploadDigestMismatch => StatusCode::BAD_REQUEST,
             Forbidden | ReadonlyDescendant | UploadDisabled | DeleteDisabled | HashDisabled
             | IsADirectory | InternalError => StatusCode::FORBIDDEN,
             ArchiveDisabled | TaskNotFound => StatusCode::NOT_FOUND,
@@ -107,6 +109,7 @@ impl DuckFsErrorCode {
             InvalidDestination => "Invalid Destination",
             InvalidTask => "Invalid Task Request",
             InvalidCleanup => "Invalid Cleanup Request",
+            UploadDigestMismatch => "Bad Request: upload digest mismatch",
             Forbidden => "Forbidden",
             ReadonlyDescendant => "Forbidden: the target directory contains read-only entries",
             UploadDisabled => "Forbidden: upload is disabled",
@@ -148,13 +151,14 @@ mod tests {
     #[test]
     fn codes_are_unique() {
         use DuckFsErrorCode::*;
-        const ALL: [DuckFsErrorCode; 22] = [
+        const ALL: [DuckFsErrorCode; 23] = [
             InvalidPath,
             InvalidUploadOffset,
             InvalidDepth,
             InvalidDestination,
             InvalidTask,
             InvalidCleanup,
+            UploadDigestMismatch,
             Forbidden,
             ReadonlyDescendant,
             UploadDisabled,

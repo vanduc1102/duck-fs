@@ -559,33 +559,216 @@ fn move_file_404(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
     Ok(())
 }
 
+const LOCKINFO: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<D:lockinfo xmlns:D="DAV:">
+  <D:lockscope><D:exclusive/></D:lockscope>
+  <D:locktype><D:write/></D:locktype>
+  <D:owner><D:href>duck-fs tests</D:href></D:owner>
+</D:lockinfo>"#;
+
+fn lock(
+    server: &TestServer,
+    path: &str,
+    if_header: Option<&str>,
+    timeout: Option<&str>,
+    depth: Option<&str>,
+) -> Result<reqwest::blocking::Response, Error> {
+    let mut req = fetch!(b"LOCK", format!("{}{}", server.url(), path));
+    if let Some(value) = if_header {
+        req = req.header("If", value);
+    }
+    if let Some(value) = timeout {
+        req = req.header("Timeout", value);
+    }
+    if let Some(value) = depth {
+        req = req.header("Depth", value);
+    }
+    Ok(req.body(LOCKINFO).send()?)
+}
+
+fn lock_token(resp: &reqwest::blocking::Response) -> String {
+    resp.headers()
+        .get("lock-token")
+        .and_then(|value| value.to_str().ok())
+        .expect("missing Lock-Token header")
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .to_string()
+}
+
 #[rstest]
 fn lock_file(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
-    let resp = fetch!(b"LOCK", format!("{}test.html", server.url())).send()?;
+    let resp = lock(&server, "test.html", None, None, None)?;
     assert_eq!(resp.status(), 200);
+    let token = lock_token(&resp);
+    assert!(token.starts_with("opaquelocktoken:"));
     let body = resp.text()?;
-    assert!(body.contains("<D:href>/test.html</D:href>"));
+    assert!(body.contains(&format!(
+        "<D:locktoken><D:href>{token}</D:href></D:locktoken>"
+    )));
+    assert!(body.contains("<D:lockroot><D:href>/test.html</D:href></D:lockroot>"));
+    assert!(body.contains("<D:depth>0</D:depth>"));
+    assert!(body.contains("<D:owner><D:href>duck-fs tests</D:href></D:owner>"));
     Ok(())
 }
 
 #[rstest]
-fn lock_file_404(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
-    let resp = fetch!(b"LOCK", format!("{}404", server.url())).send()?;
-    assert_eq!(resp.status(), 404);
-    Ok(())
-}
-
-#[rstest]
-fn unlock_file(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
-    let resp = fetch!(b"LOCK", format!("{}test.html", server.url())).send()?;
+fn lock_missing_creates_lock_null(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let resp = lock(&server, "new.txt", None, None, None)?;
+    assert_eq!(resp.status(), 201);
+    assert!(!lock_token(&resp).is_empty());
+    let resp = reqwest::blocking::get(format!("{}new.txt", server.url()))?;
     assert_eq!(resp.status(), 200);
+    assert_eq!(resp.text()?, "");
     Ok(())
 }
 
 #[rstest]
-fn unlock_file_404(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
-    let resp = fetch!(b"LOCK", format!("{}404", server.url())).send()?;
-    assert_eq!(resp.status(), 404);
+fn lock_conflict(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let resp = lock(&server, "test.html", None, None, None)?;
+    assert_eq!(resp.status(), 200);
+    let resp = lock(&server, "test.html", None, None, None)?;
+    assert_eq!(resp.status(), 423);
+
+    // A depth-infinity collection lock covers its children.
+    let resp = lock(&server, "dir1", None, None, Some("infinity"))?;
+    assert_eq!(resp.status(), 200);
+    let resp = lock(&server, "dir1/test.txt", None, None, None)?;
+    assert_eq!(resp.status(), 423);
+    Ok(())
+}
+
+#[rstest]
+fn lock_refresh_unlock_and_if_header(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let url = format!("{}test.html", server.url());
+    let resp = lock(&server, "test.html", None, None, None)?;
+    assert_eq!(resp.status(), 200);
+    let token = lock_token(&resp);
+    let _ = resp.text()?;
+
+    // Refresh: the If header carries the token and the body is empty.
+    let resp = fetch!(b"LOCK", &url)
+        .header("If", format!("(<{token}>)"))
+        .send()?;
+    assert_eq!(resp.status(), 200);
+    assert!(resp.headers().get("lock-token").is_none());
+    assert!(resp.text()?.contains(&token));
+
+    // Writes without the token are refused.
+    let resp = fetch!(b"PUT", &url).body("changed").send()?;
+    assert_eq!(resp.status(), 423);
+    let resp = fetch!(b"PUT", &url)
+        .header("If", "(<opaquelocktoken:wrong>)")
+        .body("changed")
+        .send()?;
+    assert_eq!(resp.status(), 423);
+
+    // Tagged If form.
+    let resp = fetch!(b"PUT", &url)
+        .header("If", format!("</test.html> (<{token}>)"))
+        .body("changed")
+        .send()?;
+    assert_eq!(resp.status(), 201);
+
+    // UNLOCK only accepts the matching token.
+    let resp = fetch!(b"UNLOCK", &url)
+        .header("Lock-Token", "<opaquelocktoken:wrong>")
+        .send()?;
+    assert_eq!(resp.status(), 409);
+    let resp = fetch!(b"UNLOCK", &url)
+        .header("Lock-Token", format!("<{token}>"))
+        .send()?;
+    assert_eq!(resp.status(), 204);
+
+    // No lock left: writes proceed.
+    let resp = fetch!(b"PUT", &url).body("changed again").send()?;
+    assert_eq!(resp.status(), 201);
+    Ok(())
+}
+
+#[rstest]
+fn unlock_without_lock(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let resp = fetch!(b"UNLOCK", format!("{}test.html", server.url()))
+        .header("Lock-Token", "<opaquelocktoken:missing>")
+        .send()?;
+    assert_eq!(resp.status(), 409);
+    Ok(())
+}
+
+#[rstest]
+fn lock_expiry(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let url = format!("{}test.txt", server.url());
+    let resp = lock(&server, "test.txt", None, Some("Second-1"), None)?;
+    assert_eq!(resp.status(), 200);
+    let resp = fetch!(b"PUT", &url).body("blocked").send()?;
+    assert_eq!(resp.status(), 423);
+
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+
+    let resp = fetch!(b"PUT", &url).body("allowed").send()?;
+    assert_eq!(resp.status(), 201);
+    Ok(())
+}
+
+#[rstest]
+fn lock_enforced_on_webdav_methods(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    // DELETE
+    let resp = lock(&server, "test.txt", None, None, None)?;
+    let token = lock_token(&resp);
+    let url = format!("{}test.txt", server.url());
+    let resp = fetch!(b"DELETE", &url).send()?;
+    assert_eq!(resp.status(), 423);
+    let resp = fetch!(b"DELETE", &url)
+        .header("If", format!("(<{token}>)"))
+        .send()?;
+    assert_eq!(resp.status(), 204);
+
+    // COPY destination
+    let resp = lock(&server, "test2.html", None, None, None)?;
+    let token = lock_token(&resp);
+    let dest = format!("{}test2.html", server.url());
+    let resp = fetch!(b"COPY", format!("{}test.html", server.url()))
+        .header("Destination", &dest)
+        .send()?;
+    assert_eq!(resp.status(), 423);
+    let resp = fetch!(b"COPY", format!("{}test.html", server.url()))
+        .header("Destination", &dest)
+        .header("If", format!("</test2.html> (<{token}>)"))
+        .send()?;
+    assert_eq!(resp.status(), 204);
+
+    // MOVE source
+    let resp = lock(&server, "index.html", None, None, None)?;
+    let token = lock_token(&resp);
+    let src = format!("{}index.html", server.url());
+    let dest = format!("{}moved.html", server.url());
+    let resp = fetch!(b"MOVE", &src).header("Destination", &dest).send()?;
+    assert_eq!(resp.status(), 423);
+    let resp = fetch!(b"MOVE", &src)
+        .header("Destination", &dest)
+        .header("If", format!("(<{token}>)"))
+        .send()?;
+    assert_eq!(resp.status(), 204);
+
+    // MKCOL inside a locked collection
+    let resp = lock(&server, "dir1", None, None, Some("infinity"))?;
+    let token = lock_token(&resp);
+    let resp = fetch!(b"MKCOL", format!("{}dir1/newdir", server.url())).send()?;
+    assert_eq!(resp.status(), 423);
+    let resp = fetch!(b"MKCOL", format!("{}dir1/newdir", server.url()))
+        .header("If", format!("</dir1> (<{token}>)"))
+        .send()?;
+    assert_eq!(resp.status(), 201);
+
+    // PROPPATCH
+    let resp = lock(&server, "test.html", None, None, None)?;
+    let token = lock_token(&resp);
+    let resp = fetch!(b"PROPPATCH", format!("{}test.html", server.url())).send()?;
+    assert_eq!(resp.status(), 423);
+    let resp = fetch!(b"PROPPATCH", format!("{}test.html", server.url()))
+        .header("If", format!("(<{token}>)"))
+        .send()?;
+    assert_eq!(resp.status(), 207);
     Ok(())
 }
 

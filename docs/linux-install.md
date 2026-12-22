@@ -169,7 +169,7 @@ sudo chown root:duck-fs /etc/duck-fs/config.yaml
 sudo chmod 0640 /etc/duck-fs/config.yaml
 ```
 
-Replace `change-this-password` before exposing the server. Use `-A` / `allow-all: true` only if you really want unauthenticated read-write access. See the [configuration file](../README.md#configuration-file) docs for all options.
+Replace `change-this-password` before exposing the server. Use `-A` / `allow-all: true` only if you really want unauthenticated read-write access. See the [configuration reference](usage.md#configuration-file) and [usage guide](usage.md) for all options.
 
 ### 3. Create the systemd service
 

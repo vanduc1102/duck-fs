@@ -251,6 +251,14 @@ pub fn build_cli() -> Command {
                 .help("Seconds to wait for in-flight work on shutdown [default: 10]"),
         )
         .arg(
+            Arg::new("no-compress")
+                .env("DUCK_FS_NO_COMPRESS")
+                .hide_env(true)
+                .long("no-compress")
+                .action(ArgAction::SetTrue)
+                .help("Disable HTTP response compression"),
+        )
+        .arg(
             Arg::new("completions")
                 .long("completions")
                 .value_name("shell")
@@ -341,6 +349,7 @@ pub struct Args {
     #[serde(default = "default_shutdown_timeout")]
     #[default(default_shutdown_timeout())]
     pub shutdown_timeout: u64,
+    pub no_compress: bool,
     pub tls_cert: Option<PathBuf>,
     pub tls_key: Option<PathBuf>,
 }
@@ -480,6 +489,10 @@ impl Args {
 
         if let Some(shutdown_timeout) = matches.get_one::<u64>("shutdown-timeout") {
             args.shutdown_timeout = *shutdown_timeout;
+        }
+
+        if !args.no_compress {
+            args.no_compress = matches.get_flag("no-compress");
         }
 
         #[cfg(feature = "tls")]

@@ -1,10 +1,13 @@
 # duck-fs
 
 [![CI](https://github.com/vanduc1102/duck-fs/actions/workflows/ci.yaml/badge.svg)](https://github.com/vanduc1102/duck-fs/actions/workflows/ci.yaml)
-[![Crates](https://img.shields.io/crates/v/duck-fs.svg)](https://crates.io/crates/duck-fs)
-[![Docker Pulls](https://img.shields.io/docker/pulls/vanduc1102/duck-fs)](https://hub.docker.com/r/vanduc1102/duck-fs)
+[![Release](https://img.shields.io/github/v/release/vanduc1102/duck-fs?sort=semver)](https://github.com/vanduc1102/duck-fs/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-duck-fs is a distinctive utility file server that supports static serving, uploading, searching, accessing control, webdav...
+duck-fs is a fast, self-contained file server written in Rust. It serves static
+files and folders through a modern web UI or WebDAV, with uploads, search,
+fine-grained access control, expiring share links, background copy/move tasks,
+and a single binary you can run almost anywhere.
 
 ## Screenshots
 
@@ -21,457 +24,154 @@ duck-fs is a distinctive utility file server that supports static serving, uploa
 
 ## Features
 
-- Serve static files
-- Download folder as zip file
-- Upload files and folders (Drag & Drop)
-- Create/Edit/Search files
-- Resumable/partial uploads/downloads
-- Access control
-- Support https
-- Support webdav
-- Easy to use with curl
+- **Web UI** — list and grid views, light/dark themes, responsive layout,
+  multi-select, context menus, rename (including regex bulk rename), text
+  editor/viewer, item information modal, paste conflict policies, background
+  task panel, temporary-file cleanup, and an About dialog with one-click
+  self-upgrade.
+- **File serving** — static files, directory listings, `index.html` / SPA
+  fallbacks, byte ranges, resumable downloads, ETags and conditional requests,
+  SHA-256 hashes, and folder downloads as zip archives.
+- **Upload and manage** — drag-and-drop uploads, resumable uploads (`PUT` /
+  `PATCH`), search, create, edit, copy, move, and delete.
+- **Access control** — per-path read-only/read-write rules, Basic and Digest
+  authentication, SHA-512 hashed passwords, symlink-aware authorization, and
+  expiring read-only share links.
+- **WebDAV** — `OPTIONS`, `PROPFIND`, `PROPPATCH`, `MKCOL`, `COPY`, `MOVE`,
+  `LOCK` / `UNLOCK` compatibility, `PUT`, and `DELETE`.
+- **Deployment** — Linux, macOS, and Windows binaries, TLS/HTTPS, Unix sockets,
+  path prefixes, CORS, configurable HTTP logs, YAML config files, environment
+  variables, and shell completions.
+
+> Security behavior and known limitations are documented in
+> [SECURITY.md](SECURITY.md).
 
 ## Install
 
-### Download binary from GitHub (Linux)
+Prebuilt binaries for Linux, macOS, and Windows are attached to every
+[GitHub Release](https://github.com/vanduc1102/duck-fs/releases).
 
-Install the prebuilt Linux binary directly from GitHub Releases:
+### Linux install script
+
+Install the latest release to `/usr/local/bin`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/vanduc1102/duck-fs/main/scripts/install-linux.sh | sudo bash
 ```
 
-See the [Linux installation guide](docs/linux-install.md) for manual downloads, ARM targets, running duck-fs as a systemd daemon, release publishing, and building from source.
+See the [Linux installation guide](docs/linux-install.md) for specific
+versions, custom install directories, systemd, mounted shares, and
+self-upgrade permissions.
 
-### With cargo
+### Build from source
 
-```sh
-cargo install duck-fs
-```
-
-Install directly from the public GitHub repository:
+Requires Rust and a C compiler. `rsync` is optional and speeds up background
+copy/move tasks when available.
 
 ```sh
 cargo install --git https://github.com/vanduc1102/duck-fs --locked --force
 ```
 
-### With docker
+### Download a binary
 
-```
-docker run -v `pwd`:/data -p 5000:5000 --rm vanduc1102/duck-fs /data -A
-```
+Download the archive for your platform from
+[GitHub Releases](https://github.com/vanduc1102/duck-fs/releases), extract it,
+and add `duck-fs` to your `PATH`. Archives are named
+`duck-fs-<tag>-<target>.tar.gz` (`.zip` on Windows), for example
+`duck-fs-v1.0.16-x86_64-unknown-linux-musl.tar.gz`.
 
-### With [Homebrew](https://brew.sh)
+### Container
 
-```
-brew install duck-fs
-```
+No prebuilt Docker image is currently published. The repository includes
+[`Dockerfile`](Dockerfile) and [`Dockerfile-release`](Dockerfile-release) if you
+want to build a container image yourself.
 
-### Binaries on macOS, Linux, Windows
+> No crates.io package or Homebrew formula is published at this time. Use the
+> release binaries, the Linux installer, or build from source.
 
-Download from [Github Releases](https://github.com/vanduc1102/duck-fs/releases), unzip and add duck-fs to your $PATH.
+## Quick start
 
-## CLI
-
-```
-duck-fs is a distinctive utility file server - https://github.com/vanduc1102/duck-fs
-
-Usage: duck-fs [OPTIONS] [serve-path]
-
-Arguments:
-  [serve-path]  Specific path to serve [default: .]
-
-Options:
-  -c, --config <file>        Specify configuration file
-  -b, --bind <addrs>         Specify bind address or unix socket
-  -p, --port <port>          Specify port to listen on [default: 5000]
-      --path-prefix <path>   Specify a path prefix
-      --hidden <value>       Hide paths from directory listings, e.g. tmp,*.log,*.lock
-  -a, --auth <rules>         Add auth roles, e.g. user:pass@/dir1:rw,/dir2
-  -A, --allow-all            Allow all operations
-      --allow-upload         Allow upload files/folders
-      --allow-delete         Allow delete files/folders
-      --allow-search         Allow search files/folders
-      --allow-symlink        Allow symlink to files/folders outside root directory
-      --allow-archive        Allow download folders as archive file
-      --allow-hash           Allow ?hash query to get file sha256 hash
-      --enable-cors          Enable CORS, sets `Access-Control-Allow-Origin: *`
-      --render-index         Serve index.html when requesting a directory, returns 404 if not found index.html
-      --render-try-index     Serve index.html when requesting a directory, returns directory listing if not found index.html
-      --render-spa           Serve SPA(Single Page Application)
-      --assets <path>        Set the path to the assets directory for overriding the built-in assets
-      --log-format <format>  Customize http log format
-      --log-file <file>      Specify the file to save logs to, other than stdout/stderr
-      --compress <level>     Set zip compress level [default: low] [possible values: none, low, medium, high]
-      --completions <shell>  Print shell completion script for <shell> [possible values: bash, elvish, fish, powershell, zsh]
-      --tls-cert <path>      Path to an SSL/TLS certificate to serve with HTTPS
-      --tls-key <path>       Path to the SSL/TLS certificate's private key
-  -h, --help                 Print help
-  -V, --version              Print version
-```
-
-## Examples
-
-Serve current working directory in read-only mode
-
-```
+```sh
 duck-fs
+# serves the current directory on port 5000 (read-only)
 ```
 
-Allow all operations like upload/delete/search/create/edit...
-
-```
-duck-fs -A
-```
-
-Only allow upload operation
-
-```
-duck-fs --allow-upload
-```
-
-Serve a specific directory
-
-```
-duck-fs Downloads
-```
-
-Serve a single file
-
-```
-duck-fs linux-distro.iso
-```
-
-Serve a single-page application like react/vue
-
-```
-duck-fs --render-spa
-```
-
-Serve a static website with index.html
-
-```
-duck-fs --render-index
-```
-
-Require username/password
-
-```
-duck-fs -a admin:123@/:rw
-```
-
-Listen on specific host:ip
-
-```
-duck-fs -b 127.0.0.1 -p 80
-```
-
-Listen on unix socket
-
-```
-duck-fs -b /tmp/duck-fs.socket
-```
-
-Use https
-
-```
-duck-fs --tls-cert my.crt --tls-key my.key
-```
-
-## API
-
-Upload a file
+Enable every operation (uploads, deletes, search, symlink following, folder
+archives, and hashes) on a directory:
 
 ```sh
-curl -T path-to-file http://127.0.0.1:5000/new-path/path-to-file
+duck-fs -A /path/to/share
 ```
 
-Download a file
+Require an account with read-write access everywhere:
 
 ```sh
-curl http://127.0.0.1:5000/path-to-file           # download the file
-curl http://127.0.0.1:5000/path-to-file?hash      # retrieve the sha256 hash of the file
+duck-fs -A -a 'admin:secret@/:rw'
 ```
 
-Download a folder as zip file
+Serve on all interfaces with HTTPS:
 
 ```sh
-curl -o path-to-folder.zip http://127.0.0.1:5000/path-to-folder?zip
+duck-fs -b 0.0.0.0 -p 8443 --tls-cert cert.pem --tls-key key.pem /path/to/share
 ```
 
-Delete a file/folder
+See [docs/usage.md](docs/usage.md) for all CLI flags, access-control syntax,
+environment variables, configuration files, and log formats.
+
+## HTTP API at a glance
+
+The examples below assume the relevant `--allow-*` flags (for example
+`duck-fs -A`); the task and share-link examples also assume an `admin` account
+from `--auth 'admin:secret@/:rw'`.
 
 ```sh
-curl -X DELETE http://127.0.0.1:5000/path-to-file-or-folder
-```
+# Download a file
+curl http://127.0.0.1:5000/report.pdf -o report.pdf
 
-Create a directory
+# Upload a file
+curl -T report.pdf http://127.0.0.1:5000/uploads/report.pdf
 
-```sh
-curl -X MKCOL http://127.0.0.1:5000/path-to-folder
-```
+# Download a folder as a zip archive
+curl -o photos.zip 'http://127.0.0.1:5000/photos?zip'
 
-Move the file/folder to the new path
+# Search file names
+curl 'http://127.0.0.1:5000/?q=report&simple'
 
-```sh
-curl -X MOVE http://127.0.0.1:5000/path -H "Destination: http://127.0.0.1:5000/new-path"
-```
-
-List/search directory contents
-
-```sh
-curl http://127.0.0.1:5000?q=Dockerfile           # search for files, similar to `find -name Dockerfile`
-curl http://127.0.0.1:5000?simple                 # output names only, similar to `ls -1`
-curl http://127.0.0.1:5000?json                   # output paths in json format
-```
-
-With authorization (Both basic or digest auth works)
-
-```sh
-curl http://127.0.0.1:5000/file --user user:pass                 # basic auth
-curl http://127.0.0.1:5000/file --user user:pass --digest        # digest auth
-```
-
-Resumable downloads
-
-```sh
-curl -C- -o file http://127.0.0.1:5000/file
-```
-
-Resumable uploads
-
-```sh
-upload_offset=$(curl -I -s http://127.0.0.1:5000/file | tr -d '\r' | sed -n 's/content-length: //p')
-dd skip=$upload_offset if=file status=none ibs=1 | \
-  curl -X PATCH -H "X-Update-Range: append" --data-binary @- http://127.0.0.1:5000/file
-```
-
-Health checks
-
-```sh
+# Health check
 curl http://127.0.0.1:5000/__duck-fs__/health
 ```
 
-<details>
-<summary><h2>Advanced Topics</h2></summary>
-
-### Access Control
-
-duck-fs supports account based access control. You can control who can do what on which path with `--auth`/`-a`.
-
-```
-duck-fs -a admin:admin@/:rw -a guest:guest@/
-duck-fs -a user:pass@/:rw,/dir1 -a @/
-```
-
-1. Use `@` to separate the account and paths. No account means anonymous user.
-2. Use `:` to separate the username and password of the account.
-3. Use `,` to separate paths.
-4. Use path suffix `:rw`/`:ro` set permissions: `read-write`/`read-only`. `:ro` can be omitted.
-
-- `-a admin:admin@/:rw`: `admin` has complete permissions for all paths.
-- `-a guest:guest@/`: `guest` has read-only permissions for all paths.
-- `-a user:pass@/:rw,/dir1`: `user` has read-write permissions for `/*`, has read-only permissions for `/dir1/*`.
-- `-a @/`: All paths is publicly accessible, everyone can view/download it.
-
-Recursive operations respect nested rules: deleting or moving a directory is refused when its subtree contains a path with stricter permissions. An account with `:rw` on `/` can therefore not remove or relocate a child that is restricted to `:ro` through `DELETE /` or a directory `MOVE`. Such a refusal returns `403 Forbidden` with `X-Duck-Fs-Error-Code: readonly-descendant`; a plain permission denial returns `X-Duck-Fs-Error-Code: forbidden`.
-
-**Auth permissions are restricted by duck-fs global permissions.** If duck-fs does not enable upload permissions via `--allow-upload`, then the account will not have upload permissions even if it is granted `read-write`(`:rw`) permissions.
-
-Permissions are evaluated against both the request path and the canonical path it resolves to through symbolic links; a link cannot grant more access than its target. See [SECURITY.md](SECURITY.md) for the detailed rules.
-
-#### Hashed Password
-
-duck-fs supports the use of sha-512 hashed password.
-
-Create hashed password:
+Start a background copy task:
 
 ```sh
-$ openssl passwd -6 123456 # or `mkpasswd -m sha-512 123456`
-$6$tWMB51u6Kb2ui3wd$5gVHP92V9kZcMwQeKTjyTRgySsYJu471Jb1I6iHQ8iZ6s07GgCIO69KcPBRuwPE5tDq05xMAzye0NxVKuJdYs/
+curl -u admin:secret -X POST http://127.0.0.1:5000/__duck-fs__/tasks \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"copy","source":"/photos","destination":"/backup/photos"}'
 ```
 
-Use hashed password:
+Create a read-only share link that expires after 3 days:
 
 ```sh
-duck-fs -a 'admin:$6$tWMB51u6Kb2ui3wd$5gVHP92V9kZcMwQeKTjyTRgySsYJu471Jb1I6iHQ8iZ6s07GgCIO69KcPBRuwPE5tDq05xMAzye0NxVKuJdYs/@/:rw'
+token=$(curl -s -u admin:secret 'http://127.0.0.1:5000/photos/photo.jpg?tokengen')
+curl "http://127.0.0.1:5000/photos/photo.jpg?token=$token"
 ```
 
-> The hashed password contains `$6`, which can expand to a variable in some shells, so you have to use **single quotes** to wrap it.
+See [docs/api.md](docs/api.md) for the complete HTTP API, WebDAV support,
+resumable uploads, background tasks, cleanup, share tokens, update endpoints,
+and error codes.
 
-Two important things for hashed passwords:
+## Documentation
 
-1. duck-fs only supports sha-512 hashed passwords, so ensure that the password string always starts with `$6$`.
-2. Digest authentication does not function properly with hashed passwords.
-
-### Hide Paths
-
-duck-fs supports hiding paths from directory listings via option `--hidden <glob>,...`.
-
-```
-duck-fs --hidden .git,.DS_Store,tmp
-```
-
-> The glob used in --hidden only matches file and directory names, not paths. So `--hidden dir1/file` is invalid.
-
-```sh
-duck-fs --hidden '.*'                          # hidden dotfiles
-duck-fs --hidden '*/'                          # hidden all folders
-duck-fs --hidden '*.log,*.lock'                # hidden by exts
-duck-fs --hidden '*.log' --hidden '*.lock'
-```
-
-### Log Format
-
-duck-fs supports customize http log format with option `--log-format`.
-
-The log format can use following variables.
-
-| variable     | description                                                               |
-| ------------ | ------------------------------------------------------------------------- |
-| $remote_addr | client address                                                            |
-| $remote_user | user name supplied with authentication                                    |
-| $request     | full original request line                                                |
-| $status      | response status                                                           |
-| $http_       | arbitrary request header field. examples: $http_user_agent, $http_referer |
-
-The default log format is `'$time_iso8601 $log_level - $remote_addr "$request" $status`.
-
-```
-2022-08-06T06:59:31+08:00 INFO - 127.0.0.1 "GET /" 200
-```
-
-A json log format is also supported.
-
-```
-duck-fs --log-format '{"time":"$time_local","addr":"$remote_addr","uri":"$request_uri", "method":"$request_method","status":$status}'
-
-{"time":"2022-08-06T06:59:31+08:00","addr":"127.0.0.1","uri":"/", "method":"GET","status":200}
-```
-
-Disable http log
-
-```
-duck-fs --log-format=''
-```
-
-Log user-agent
-
-```
-duck-fs --log-format '$remote_addr "$request" $status $http_user_agent'
-```
-
-```
-2022-08-06T06:53:55+08:00 INFO - 127.0.0.1 "GET /" 200 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36
-```
-
-Log remote-user
-
-```
-duck-fs --log-format '$remote_addr $remote_user "$request" $status' -a /@admin:admin -a /folder1@user1:pass1
-```
-
-```
-2022-08-06T07:04:37+08:00 INFO - 127.0.0.1 admin "GET /" 200
-```
-
-## Environment variables
-
-All options can be set using environment variables prefixed with `DUCK_FS_`.
-
-```
-[serve-path]                DUCK_FS_SERVE_PATH="."
-    --config <file>         DUCK_FS_CONFIG=config.yaml
--b, --bind <addrs>          DUCK_FS_BIND=0.0.0.0
--p, --port <port>           DUCK_FS_PORT=5000
-    --path-prefix <path>    DUCK_FS_PATH_PREFIX=/duck-fs
-    --hidden <value>        DUCK_FS_HIDDEN=tmp,*.log,*.lock
--a, --auth <rules>          DUCK_FS_AUTH="admin:admin@/:rw|@/"
--A, --allow-all             DUCK_FS_ALLOW_ALL=true
-    --allow-upload          DUCK_FS_ALLOW_UPLOAD=true
-    --allow-delete          DUCK_FS_ALLOW_DELETE=true
-    --allow-search          DUCK_FS_ALLOW_SEARCH=true
-    --allow-symlink         DUCK_FS_ALLOW_SYMLINK=true
-    --allow-archive         DUCK_FS_ALLOW_ARCHIVE=true
-    --allow-hash            DUCK_FS_ALLOW_HASH=true
-    --enable-cors           DUCK_FS_ENABLE_CORS=true
-    --render-index          DUCK_FS_RENDER_INDEX=true
-    --render-try-index      DUCK_FS_RENDER_TRY_INDEX=true
-    --render-spa            DUCK_FS_RENDER_SPA=true
-    --assets <path>         DUCK_FS_ASSETS=./assets
-    --log-format <format>   DUCK_FS_LOG_FORMAT=""
-    --log-file <file>       DUCK_FS_LOG_FILE=./duck-fs.log
-    --compress <compress>   DUCK_FS_COMPRESS=low
-    --tls-cert <path>       DUCK_FS_TLS_CERT=cert.pem
-    --tls-key <path>        DUCK_FS_TLS_KEY=key.pem
-```
-
-## Configuration File
-
-You can specify and use the configuration file by selecting the option `--config <path-to-config.yaml>`.
-
-The following are the configuration items:
-
-```yaml
-serve-path: "."
-bind: 0.0.0.0
-port: 5000
-path-prefix: /duck-fs
-hidden:
-  - tmp
-  - "*.log"
-  - "*.lock"
-auth:
-  - admin:admin@/:rw
-  - user:pass@/src:rw,/share
-  - "@/" # According to the YAML spec, quoting is required.
-allow-all: false
-allow-upload: true
-allow-delete: true
-allow-search: true
-allow-symlink: true
-allow-archive: true
-allow-hash: true
-enable-cors: true
-render-index: true
-render-try-index: true
-render-spa: true
-assets: ./assets/
-log-format: '$remote_addr "$request" $status $http_user_agent'
-log-file: ./duck-fs.log
-compress: low
-tls-cert: tests/data/cert.pem
-tls-key: tests/data/key_pkcs1.pem
-```
-
-### Customize UI
-
-duck-fs allows users to customize the UI with your own assets.
-
-```
-duck-fs --assets my-assets-dir/
-```
-
-> If you only need to make slight adjustments to the current UI, you copy duck-fs's [assets](https://github.com/vanduc1102/duck-fs/tree/main/assets) directory and modify it accordingly. The current UI doesn't use any frameworks, just plain HTML/JS/CSS. As long as you have some basic knowledge of web development, it shouldn't be difficult to modify.
-
-Your assets folder must contains a `index.html` file.
-
-`index.html` can use the following placeholder variables to retrieve internal data.
-
-- `__INDEX_DATA__`: directory listing data
-- `__ASSETS_PREFIX__`: assets url prefix
-- `__PATH_PREFIX__`: path prefix
-
-> A customized 404.html page is also supported.
-
-Here are some Third-party customize UI project:
-
-- https://github.com/TransparentLC/dufs-material-assets
-- https://github.com/cercky/dufs_web
-- https://github.com/52funny/dufs-tabler-web
-- https://github.com/mikigo/dufs-shadcn-assets
-
-</details>
+| Document | Contents |
+| --- | --- |
+| [docs/usage.md](docs/usage.md) | CLI reference, examples, access control, hidden paths, log formats, environment variables, configuration file, custom UI |
+| [docs/api.md](docs/api.md) | HTTP API, WebDAV, background tasks, cleanup, share links, health/version/upgrade endpoints, error codes |
+| [docs/linux-install.md](docs/linux-install.md) | Linux installation, systemd service, network shares, updates |
+| [docs/releasing.md](docs/releasing.md) | Release and publishing process |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, checks, and contribution workflow |
+| [SECURITY.md](SECURITY.md) | Security policy, supported versions, and known limitations |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
+| [AGENTS.md](AGENTS.md) | Repository conventions and contributor workflow for coding agents |
 
 ## Development
 
@@ -488,12 +188,16 @@ scripts/check.sh
 - `cargo clippy --locked --all --all-targets --all-features -- -D warnings`
 - `cargo test --locked --all --all-features`
 
-Formatting and lint configuration lives in `rustfmt.toml`, `clippy.toml`, `.editorconfig`, and the `[lints]` section of `Cargo.toml`. CI runs the same checks on Linux, macOS, and Windows.
+Formatting and lint configuration lives in `rustfmt.toml`, `clippy.toml`,
+`.editorconfig`, and the `[lints]` section of `Cargo.toml`. CI runs the same
+checks on Linux, macOS, and Windows. See [CONTRIBUTING.md](CONTRIBUTING.md) for
+the full workflow.
 
 ## License
 
-Copyright (c) 2022-2024 duck-fs-developers.
+Copyright (c) 2022-2026 duck-fs developers.
 
-duck-fs is made available under the terms of either the MIT License or the Apache License 2.0, at your option.
+duck-fs is available under the terms of either the MIT License or the Apache
+License 2.0, at your option.
 
-See the LICENSE-APACHE and LICENSE-MIT files for license details.
+See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE) for details.

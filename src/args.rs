@@ -221,7 +221,7 @@ pub fn build_cli() -> Command {
                 .value_parser(clap::builder::EnumValueParser::<Compress>::new())
                 .long("compress")
                 .value_name("level")
-                .help("Set zip compress level [default: low]")
+                .help("Set archive compress level [default: low]")
         )
         .arg(
             Arg::new("max-connections")
@@ -596,6 +596,15 @@ impl Compress {
             Compress::Low => CompressionLevel::fast(),
             Compress::Medium => CompressionLevel::default(),
             Compress::High => CompressionLevel::best(),
+        }
+    }
+
+    pub fn to_gzip_compression(self) -> flate2::Compression {
+        match self {
+            Compress::None => flate2::Compression::none(),
+            Compress::Low => flate2::Compression::fast(),
+            Compress::Medium => flate2::Compression::default(),
+            Compress::High => flate2::Compression::best(),
         }
     }
 }

@@ -36,7 +36,7 @@ With access rules configured, `MOVE` refuses to relocate a symlink (or a directo
 to another directory, and both `MOVE` and `DELETE` are rejected when the resolved subtree contains a
 stricter rule. Removing or renaming the link entry itself remains allowed. A same-directory rename
 is authorized as a write against the requested path and, for in-root targets, the resolved target.
-All entry points follow these rules, including `MOVE`/`COPY` destinations, `?zip` archives, search
+All entry points follow these rules, including `MOVE`/`COPY` destinations, `?zip`/`?tar` archives, search
 results, and listings, which resolve entries and hide or downgrade inaccessible ones.
 
 ## Out of Scope

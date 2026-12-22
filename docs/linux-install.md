@@ -146,11 +146,11 @@ On a Linux server with systemd, run duck-fs as a dedicated unprivileged service 
 
 ```sh
 sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin duck-fs
-sudo mkdir -p /etc/duck-fs /srv/duck-fs
-sudo chown duck-fs:duck-fs /srv/duck-fs
+sudo mkdir -p /etc/duck-fs /srv/duck-fs /opt/duck-fs
+sudo chown duck-fs:duck-fs /srv/duck-fs /opt/duck-fs
 ```
 
-Place the files you want to serve in `/srv/duck-fs`, or change `serve-path` and `ReadWritePaths` below to match your own directory.
+Place the files you want to serve in `/srv/duck-fs`, or change `serve-path` and `ReadWritePaths` below to match your own directory. `/opt/duck-fs` holds the real binary so the in-app self-upgrade can replace it.
 
 ### 2. Create the configuration file
 
@@ -173,6 +173,18 @@ Replace `change-this-password` before exposing the server. Use `-A` / `allow-all
 
 ### 3. Create the systemd service
 
+Install the binary in the service user's directory and link it into `PATH`:
+
+```sh
+# Skip the copy if duck-fs already runs from /opt/duck-fs/duck-fs.
+BIN="$(readlink -f "$(command -v duck-fs)")"
+if [ "$BIN" != /opt/duck-fs/duck-fs ]; then
+  sudo install -m 0755 "$BIN" /opt/duck-fs/duck-fs
+  sudo chown duck-fs:duck-fs /opt/duck-fs/duck-fs
+fi
+sudo ln -sfn /opt/duck-fs/duck-fs /usr/local/bin/duck-fs
+```
+
 ```sh
 sudo tee /etc/systemd/system/duck-fs.service >/dev/null <<'EOF'
 [Unit]
@@ -185,14 +197,14 @@ Type=simple
 User=duck-fs
 Group=duck-fs
 WorkingDirectory=/srv/duck-fs
-ExecStart=/usr/local/bin/duck-fs --config /etc/duck-fs/config.yaml
+ExecStart=/opt/duck-fs/duck-fs --config /etc/duck-fs/config.yaml
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/srv/duck-fs
+ReadWritePaths=/opt/duck-fs /srv/duck-fs
 
 [Install]
 WantedBy=multi-user.target
@@ -265,14 +277,14 @@ Type=simple
 User=duck-fs
 Group=duck-fs
 WorkingDirectory=/mnt/shared
-ExecStart=/usr/local/bin/duck-fs --config /etc/duck-fs/config.yaml
+ExecStart=/opt/duck-fs/duck-fs --config /etc/duck-fs/config.yaml
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/mnt/shared
+ReadWritePaths=/opt/duck-fs /mnt/shared
 # Optional: grant access through a local supplementary group.
 # SupplementaryGroups=shared
 
@@ -280,7 +292,7 @@ ReadWritePaths=/mnt/shared
 WantedBy=multi-user.target
 ```
 
-`ReadWritePaths` must contain the actual share mount point; under `ProtectSystem=strict`, duck-fs cannot write anywhere else. If the share should be read-only, use `ReadOnlyPaths=/mnt/shared` instead and disable uploads/deletes in the config.
+`ReadWritePaths` must contain the actual share mount point; under `ProtectSystem=strict`, duck-fs cannot write anywhere else. Keep `/opt/duck-fs` in the list so the in-app self-upgrade can still replace the binary. If the share should be read-only, use `ReadOnlyPaths=/mnt/shared` instead and disable uploads/deletes in the config.
 
 4. Grant the `duck-fs` user access to the share. On a local filesystem or SMB/CIFS mount this can be done with the `uid=`/`gid=` mount options above. For a group-based share, add the service user to the group and make sure the share is readable/writable by that group:
 
@@ -324,19 +336,9 @@ cargo install \
 
 ### Self-upgrade permissions
 
-The in-app upgrade needs write access to the directory containing the running binary. If duck-fs runs as an unprivileged systemd service with `NoNewPrivileges=true` and `ProtectSystem=strict`, `/usr/local/bin` is read-only and elevation cannot prompt for a password.
+The quick-start unit is already upgrade-ready: the real binary lives in `/opt/duck-fs`, owned by the `duck-fs` user, and `/usr/local/bin/duck-fs` links to it. The in-app upgrade replaces the running binary, so the service user needs write access to that directory. With `NoNewPrivileges=true` and `ProtectSystem=strict`, elevation cannot prompt for a password, so the binary directory must be writable by `duck-fs` and listed in `ReadWritePaths`.
 
-For systemd deployments, keep the real binary in a directory owned by the `duck-fs` user and link `/usr/local/bin/duck-fs` to it:
-
-```sh
-sudo mkdir -p /opt/duck-fs
-sudo chown duck-fs:duck-fs /opt/duck-fs
-sudo install -m 0755 /usr/local/bin/duck-fs /opt/duck-fs/duck-fs
-sudo chown duck-fs:duck-fs /opt/duck-fs/duck-fs
-sudo ln -sfn /opt/duck-fs/duck-fs /usr/local/bin/duck-fs
-```
-
-Then update the systemd unit:
+If you keep the binary somewhere else, make that directory writable by the service user and add it to the unit, for example:
 
 ```ini
 ExecStart=/opt/duck-fs/duck-fs --config /etc/duck-fs/config.yaml

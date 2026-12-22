@@ -12,7 +12,9 @@ Type=simple
 User=duck-fs
 Group=duck-fs
 WorkingDirectory=/srv/duck-fs
-ExecStart=/usr/local/bin/duck-fs --config /etc/duck-fs/config.yaml
+# Keep the real binary in a directory owned by the service user so the in-app
+# self-upgrade can replace it. /usr/local/bin/duck-fs can be a symlink to it.
+ExecStart=/opt/duck-fs/duck-fs --config /etc/duck-fs/config.yaml
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
@@ -21,8 +23,9 @@ ProtectSystem=strict
 ProtectHome=true
 # Optional: grant access through a local supplementary group.
 # SupplementaryGroups=shared
-# Must include every directory duck-fs needs to write to (including share mount points).
-ReadWritePaths=/srv/duck-fs
+# Must include every directory duck-fs needs to write to (including share mount
+# points). /opt/duck-fs holds the binary so the built-in self-upgrade can replace it.
+ReadWritePaths=/opt/duck-fs /srv/duck-fs
 
 [Install]
 WantedBy=multi-user.target

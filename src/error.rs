@@ -44,6 +44,8 @@ pub enum DuckFsErrorCode {
     // 412
     PreconditionFailed,
     DestinationExists,
+    // 413
+    UploadTooLarge,
     // 429
     TooManyTasks,
 }
@@ -73,6 +75,7 @@ impl DuckFsErrorCode {
             MethodNotAllowed => "method-not-allowed",
             PreconditionFailed => "precondition-failed",
             DestinationExists => "destination-exists",
+            UploadTooLarge => "upload-too-large",
             TooManyTasks => "too-many-tasks",
         }
     }
@@ -89,6 +92,7 @@ impl DuckFsErrorCode {
                 StatusCode::METHOD_NOT_ALLOWED
             }
             PreconditionFailed | DestinationExists => StatusCode::PRECONDITION_FAILED,
+            UploadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             TooManyTasks => StatusCode::TOO_MANY_REQUESTS,
         }
     }
@@ -115,6 +119,7 @@ impl DuckFsErrorCode {
             MissingUploadOffset => "",
             AlreadyExists => "Already exists",
             MethodNotAllowed | PreconditionFailed | DestinationExists => "",
+            UploadTooLarge => "Payload Too Large",
             TooManyTasks => "Too many background tasks are already pending",
         }
     }
@@ -143,7 +148,7 @@ mod tests {
     #[test]
     fn codes_are_unique() {
         use DuckFsErrorCode::*;
-        const ALL: [DuckFsErrorCode; 21] = [
+        const ALL: [DuckFsErrorCode; 22] = [
             InvalidPath,
             InvalidUploadOffset,
             InvalidDepth,
@@ -164,6 +169,7 @@ mod tests {
             MethodNotAllowed,
             PreconditionFailed,
             DestinationExists,
+            UploadTooLarge,
             TooManyTasks,
         ];
         let mut codes = std::collections::HashSet::new();

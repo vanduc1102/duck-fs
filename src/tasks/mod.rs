@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
-use tokio::sync::Semaphore;
+use tokio::sync::{Notify, Semaphore};
 use walkdir::WalkDir;
 
 /// Path of the task API relative to the served root.
@@ -383,6 +383,7 @@ pub struct TaskManager {
     sem: Arc<Semaphore>,
     next_id: AtomicU64,
     rsync: bool,
+    finished: Notify,
 }
 
 impl TaskManager {
@@ -392,6 +393,7 @@ impl TaskManager {
             sem: Arc::new(Semaphore::new(MAX_CONCURRENT)),
             next_id: AtomicU64::new(0),
             rsync: allow_rsync && detect_rsync(),
+            finished: Notify::new(),
         }
     }
 
@@ -434,6 +436,37 @@ impl TaskManager {
         self.lock().get(&id).cloned()
     }
 
+    /// Ask every unfinished task to stop. Returns how many were still pending.
+    ///
+    /// Queued tasks are marked canceled right away; running tasks stop at
+    /// their next cancellation check (between copied chunks, or by killing
+    /// the rsync child).
+    pub fn cancel_all(&self) -> usize {
+        let mut pending = 0;
+        for task in self.lock().values() {
+            if !task.is_finished() {
+                task.cancel();
+                pending += 1;
+            }
+        }
+        pending
+    }
+
+    /// Resolve once every task has reached a finished state.
+    pub async fn wait_idle(&self) {
+        loop {
+            let notified = self.finished.notified();
+            tokio::pin!(notified);
+            // Register before checking, otherwise a task finishing between the
+            // check and the await would leave us waiting forever.
+            notified.as_mut().enable();
+            if self.lock().values().all(|task| task.is_finished()) {
+                return;
+            }
+            notified.await;
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, IndexMap<u64, Arc<Task>>> {
         self.tasks.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -472,6 +505,7 @@ fn spawn(manager: Arc<TaskManager>, task: Arc<Task>) {
             Err(err) => task.fail(TaskStatus::Failed, Some(err.to_string())),
         }
         drop(permit);
+        manager.finished.notify_waiters();
     });
 }
 

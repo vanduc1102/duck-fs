@@ -1,5 +1,6 @@
 use super::helpers::*;
 use super::*;
+use crate::http_utils::PayloadTooLarge;
 
 #[derive(Debug, Serialize)]
 struct EditData {
@@ -23,6 +24,26 @@ impl Server {
         req: Request,
         res: &mut Response,
     ) -> Result<()> {
+        let limit = self.args.max_upload_size;
+        let start = upload_offset.unwrap_or(0);
+
+        // Reject an oversized upload before touching the filesystem when the
+        // client declared its size: `PUT` replaces the file, `PATCH` extends it
+        // from `start`.
+        if limit > 0 {
+            let declared = req
+                .headers()
+                .get(CONTENT_LENGTH)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<u64>().ok());
+            if let Some(declared) = declared {
+                if start.saturating_add(declared) > limit {
+                    DuckFsErrorCode::UploadTooLarge.respond(res);
+                    return Ok(());
+                }
+            }
+        }
+
         ensure_path_parent(path).await?;
         let (mut file, status) = match upload_offset {
             None => (fs::File::create(path).await?, StatusCode::CREATED),
@@ -36,10 +57,15 @@ impl Server {
                 (file, StatusCode::NO_CONTENT)
             }
         };
-        let stream = IncomingStream::new(req.into_body());
-
-        let body_with_io_error = stream.map_err(io::Error::other);
-        let body_reader = StreamReader::new(body_with_io_error);
+        let stream = IncomingStream::new(req.into_body()).map_err(io::Error::other);
+        // Without a declared size the body can still be streamed past the cap,
+        // so enforce the remaining budget while copying.
+        let budget = if limit == 0 {
+            u64::MAX
+        } else {
+            limit.saturating_sub(start)
+        };
+        let body_reader = StreamReader::new(SizeLimitedStream::new(stream, budget));
 
         pin_mut!(body_reader);
 
@@ -48,11 +74,24 @@ impl Server {
             .await
             .map(|v| v.len())
             .unwrap_or_default();
-        if ret.is_err() {
+        if let Err(err) = ret {
+            if err
+                .get_ref()
+                .and_then(|err| err.downcast_ref::<PayloadTooLarge>())
+                .is_some()
+            {
+                // A new file was only partially written: remove it. A resumed
+                // upload keeps its partial data so the client can retry.
+                if upload_offset.is_none() {
+                    let _ = tokio::fs::remove_file(&path).await;
+                }
+                DuckFsErrorCode::UploadTooLarge.respond(res);
+                return Ok(());
+            }
             if upload_offset.is_none() && size < RESUMABLE_UPLOAD_MIN_SIZE {
                 let _ = tokio::fs::remove_file(&path).await;
             }
-            ret?;
+            return Err(err.into());
         }
 
         *res.status_mut() = status;

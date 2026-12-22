@@ -6,6 +6,7 @@ mod http_utils;
 mod logger;
 mod noscript;
 mod server;
+mod shutdown;
 mod tasks;
 mod update;
 mod utils;
@@ -15,6 +16,7 @@ extern crate log;
 
 use crate::args::{build_cli, print_completions, Args};
 use crate::server::Server;
+use crate::shutdown::{shutdown_signal, ConnectionGuard, ConnectionTracker};
 #[cfg(feature = "tls")]
 use crate::utils::{load_certs, load_private_key};
 
@@ -34,6 +36,7 @@ use std::sync::{
     Arc,
 };
 use std::time::Duration;
+use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
 use tokio::{net::TcpListener, task::JoinHandle};
 #[cfg(feature = "tls")]
@@ -56,8 +59,11 @@ async fn main() -> Result<()> {
     let (new_addrs, print_addrs) = check_addrs(&args)?;
     args.addrs = new_addrs;
     let running = Arc::new(AtomicBool::new(true));
+    let tracker = Arc::new(ConnectionTracker::new());
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let shutdown_timeout = Duration::from_secs(args.shutdown_timeout);
     let listening = print_listening(&args, &print_addrs)?;
-    let handles = serve(args, running.clone())?;
+    let (handles, server_handle) = serve(args, running.clone(), tracker.clone(), shutdown_rx)?;
     println!("{listening}");
 
     tokio::select! {
@@ -70,17 +76,52 @@ async fn main() -> Result<()> {
             Ok(())
         },
         _ = shutdown_signal() => {
+            info!("Shutdown signal received, draining in-flight work");
+            // Stop the zip/search walks and tell the listeners to stop
+            // accepting new connections.
             running.store(false, Ordering::SeqCst);
+            let _ = shutdown_tx.send(true);
+            // Background copy/move tasks would be aborted mid-write when the
+            // process exits, so ask them to stop and report as canceled.
+            let canceled = server_handle.tasks().cancel_all();
+            if canceled > 0 {
+                info!("Canceled {canceled} background task(s)");
+            }
+            match timeout(shutdown_timeout, async {
+                tokio::join!(tracker.wait_idle(), server_handle.tasks().wait_idle());
+            })
+            .await
+            {
+                Ok(_) => info!("In-flight work finished"),
+                Err(_) => warn!(
+                    "Shutdown timed out after {}s, exiting with work still in flight",
+                    shutdown_timeout.as_secs()
+                ),
+            }
             Ok(())
         },
     }
 }
 
-fn serve(args: Args, running: Arc<AtomicBool>) -> Result<Vec<JoinHandle<()>>> {
+fn serve(
+    args: Args,
+    running: Arc<AtomicBool>,
+    tracker: Arc<ConnectionTracker>,
+    shutdown: watch::Receiver<bool>,
+) -> Result<(Vec<JoinHandle<()>>, Arc<Server>)> {
     let addrs = args.addrs.clone();
     let port = args.port;
     let tls_config = (args.tls_cert.clone(), args.tls_key.clone());
+    let max_connections = args.max_connections;
     let server_handle = Arc::new(Server::init(args, running)?);
+    // Excess connections wait (in the OS accept backlog, or briefly in a
+    // listener until a slot frees up) instead of being rejected, so a burst is
+    // served in order rather than failing with 503.
+    let semaphore = Arc::new(Semaphore::new(if max_connections == 0 {
+        Semaphore::MAX_PERMITS
+    } else {
+        max_connections
+    }));
     let mut handles = vec![];
     for bind_addr in addrs.iter() {
         let server_handle = server_handle.clone();
@@ -107,10 +148,22 @@ fn serve(args: Args, running: Arc<AtomicBool>) -> Result<Vec<JoinHandle<()>>> {
                         let tls_accepter = TlsAcceptor::from(config);
                         let handshake_timeout = Duration::from_secs(10);
 
+                        let mut shutdown = shutdown.clone();
+                        let semaphore = semaphore.clone();
+                        let tracker = tracker.clone();
+                        let server_handle = server_handle.clone();
                         let handle = tokio::spawn(async move {
                             loop {
-                                let Ok((stream, addr)) = listener.accept().await else {
-                                    continue;
+                                let (stream, addr) = tokio::select! {
+                                    _ = shutdown.changed() => break,
+                                    ret = listener.accept() => match ret {
+                                        Ok(v) => v,
+                                        Err(_) => continue,
+                                    },
+                                };
+                                let Some(permit) = acquire_permit(&semaphore, &mut shutdown).await
+                                else {
+                                    break;
                                 };
                                 let Some(stream) =
                                     timeout(handshake_timeout, tls_accepter.accept(stream))
@@ -120,11 +173,15 @@ fn serve(args: Args, running: Arc<AtomicBool>) -> Result<Vec<JoinHandle<()>>> {
                                 else {
                                     continue;
                                 };
+                                let guard = tracker.track();
                                 let stream = TokioIo::new(stream);
                                 tokio::spawn(handle_stream(
                                     server_handle.clone(),
                                     stream,
                                     Some(addr),
+                                    shutdown.clone(),
+                                    guard,
+                                    permit,
                                 ));
                             }
                         });
@@ -132,16 +189,32 @@ fn serve(args: Args, running: Arc<AtomicBool>) -> Result<Vec<JoinHandle<()>>> {
                         handles.push(handle);
                     }
                     (None, None) => {
+                        let mut shutdown = shutdown.clone();
+                        let semaphore = semaphore.clone();
+                        let tracker = tracker.clone();
+                        let server_handle = server_handle.clone();
                         let handle = tokio::spawn(async move {
                             loop {
-                                let Ok((stream, addr)) = listener.accept().await else {
-                                    continue;
+                                let (stream, addr) = tokio::select! {
+                                    _ = shutdown.changed() => break,
+                                    ret = listener.accept() => match ret {
+                                        Ok(v) => v,
+                                        Err(_) => continue,
+                                    },
                                 };
+                                let Some(permit) = acquire_permit(&semaphore, &mut shutdown).await
+                                else {
+                                    break;
+                                };
+                                let guard = tracker.track();
                                 let stream = TokioIo::new(stream);
                                 tokio::spawn(handle_stream(
                                     server_handle.clone(),
                                     stream,
                                     Some(addr),
+                                    shutdown.clone(),
+                                    guard,
+                                    permit,
                                 ));
                             }
                         });
@@ -170,13 +243,32 @@ fn serve(args: Args, running: Arc<AtomicBool>) -> Result<Vec<JoinHandle<()>>> {
                 };
                 let listener = tokio::net::UnixListener::bind(socket_path)
                     .with_context(|| format!("Failed to bind `{path}`"))?;
+                let mut shutdown = shutdown.clone();
+                let semaphore = semaphore.clone();
+                let tracker = tracker.clone();
+                let server_handle = server_handle.clone();
                 let handle = tokio::spawn(async move {
                     loop {
-                        let Ok((stream, _addr)) = listener.accept().await else {
-                            continue;
+                        let (stream, _addr) = tokio::select! {
+                            _ = shutdown.changed() => break,
+                            ret = listener.accept() => match ret {
+                                Ok(v) => v,
+                                Err(_) => continue,
+                            },
                         };
+                        let Some(permit) = acquire_permit(&semaphore, &mut shutdown).await else {
+                            break;
+                        };
+                        let guard = tracker.track();
                         let stream = TokioIo::new(stream);
-                        tokio::spawn(handle_stream(server_handle.clone(), stream, None));
+                        tokio::spawn(handle_stream(
+                            server_handle.clone(),
+                            stream,
+                            None,
+                            shutdown.clone(),
+                            guard,
+                            permit,
+                        ));
                     }
                 });
 
@@ -184,26 +276,50 @@ fn serve(args: Args, running: Arc<AtomicBool>) -> Result<Vec<JoinHandle<()>>> {
             }
         }
     }
-    Ok(handles)
+    Ok((handles, server_handle))
 }
 
-async fn handle_stream<T>(handle: Arc<Server>, stream: TokioIo<T>, addr: Option<SocketAddr>)
-where
+/// Wait for a connection slot, giving up when a shutdown is requested.
+async fn acquire_permit(
+    semaphore: &Arc<Semaphore>,
+    shutdown: &mut watch::Receiver<bool>,
+) -> Option<OwnedSemaphorePermit> {
+    tokio::select! {
+        _ = shutdown.changed() => None,
+        permit = semaphore.clone().acquire_owned() => permit.ok(),
+    }
+}
+
+async fn handle_stream<T>(
+    handle: Arc<Server>,
+    stream: TokioIo<T>,
+    addr: Option<SocketAddr>,
+    mut shutdown: watch::Receiver<bool>,
+    _connection: ConnectionGuard,
+    _permit: OwnedSemaphorePermit,
+) where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
     let hyper_service =
         service_fn(move |request: Request<Incoming>| handle.clone().call(request, addr));
 
-    match Builder::new(TokioExecutor::new())
-        .title_case_headers(true)
-        .serve_connection_with_upgrades(stream, hyper_service)
-        .await
-    {
-        Ok(()) => {}
-        Err(_err) => {
-            // This error only appears when the client doesn't send a request and terminate the connection.
-            //
-            // If client sends one request then terminate connection whenever, it doesn't appear.
+    let builder = Builder::new(TokioExecutor::new()).title_case_headers(true);
+    let connection = builder.serve_connection_with_upgrades(stream, hyper_service);
+    tokio::pin!(connection);
+
+    tokio::select! {
+        result = connection.as_mut() => {
+            if let Err(_err) = result {
+                // This error only appears when the client doesn't send a request and terminate the connection.
+                //
+                // If client sends one request then terminate connection whenever, it doesn't appear.
+            }
+        }
+        _ = shutdown.changed() => {
+            // Finish in-flight requests, then close instead of keeping the
+            // connection alive for another one.
+            connection.as_mut().graceful_shutdown();
+            let _ = connection.await;
         }
     }
 }
@@ -316,10 +432,4 @@ fn print_listening(args: &Args, print_addrs: &[BindAddr]) -> Result<String> {
     }
 
     Ok(output)
-}
-
-async fn shutdown_signal() {
-    if let Err(e) = tokio::signal::ctrl_c().await {
-        error!("Failed to install CTRL+C signal handler, {e}");
-    }
 }

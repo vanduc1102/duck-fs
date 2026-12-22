@@ -263,10 +263,31 @@ impl TestServer {
     pub fn port(&self) -> u16 {
         self.port.num
     }
+
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Wait for the server process to exit on its own, up to `timeout`.
+    pub fn wait_for_exit(&mut self, timeout: Duration) -> Option<std::process::ExitStatus> {
+        let start = Instant::now();
+        loop {
+            match self.child.try_wait().expect("Couldn't check test server") {
+                Some(status) => return Some(status),
+                None if start.elapsed() >= timeout => return None,
+                None => sleep(Duration::from_millis(50)),
+            }
+        }
+    }
 }
 
 impl Drop for TestServer {
     fn drop(&mut self) {
+        // Shutdown tests let the server exit by itself; only kill it if it is
+        // still running.
+        if let Ok(Some(_)) = self.child.try_wait() {
+            return;
+        }
         self.child.kill().expect("Couldn't kill test server");
         self.child.wait().unwrap();
     }

@@ -609,7 +609,8 @@ impl Server {
                     } else if is_miss {
                         status_not_found(&mut res);
                     } else if check_preconditions_for_meta(headers, meta.as_ref(), &mut res) {
-                        self.handle_copy(path, &req, &mut res).await?
+                        self.handle_copy(path, user.as_deref(), &req, &mut res)
+                            .await?
                     }
                 }
                 "MOVE" => {

@@ -271,6 +271,214 @@ fn copy_file_404(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
 }
 
 #[rstest]
+fn copy_dir(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let dest_url = format!("{}dir1-copy", server.url());
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .header("Destination", &dest_url)
+        .header("Depth", "infinity")
+        .send()?;
+    assert_eq!(resp.status(), 204);
+
+    let resp = reqwest::blocking::get(format!("{dest_url}/test.txt"))?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.text()?, "This is dir1/test.txt");
+    assert!(server.path().join("dir1-copy/index.html").exists());
+    // The source collection is left untouched.
+    assert!(server.path().join("dir1/test.txt").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_depth0(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .header("Destination", format!("{}dir1-copy", server.url()))
+        .header("Depth", "0")
+        .send()?;
+    assert_eq!(resp.status(), 204);
+
+    let entries = std::fs::read_dir(server.path().join("dir1-copy"))?.count();
+    assert_eq!(entries, 0);
+    assert!(server.path().join("dir1/test.txt").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_invalid_depth(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .header("Destination", format!("{}dir1-copy", server.url()))
+        .header("Depth", "1")
+        .send()?;
+    assert_eq!(resp.status(), 400);
+    assert!(!server.path().join("dir1-copy").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_overwrite_false(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    std::fs::create_dir_all(server.path().join("dir1-copy"))?;
+    std::fs::write(server.path().join("dir1-copy/keep.txt"), "keep")?;
+
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .header("Destination", format!("{}dir1-copy", server.url()))
+        .header("Overwrite", "F")
+        .send()?;
+    assert_eq!(resp.status(), 412);
+    assert!(server.path().join("dir1-copy/keep.txt").exists());
+    assert!(!server.path().join("dir1-copy/test.txt").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_overwrite_true(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    std::fs::create_dir_all(server.path().join("dir1-copy"))?;
+    std::fs::write(server.path().join("dir1-copy/keep.txt"), "keep")?;
+
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .header("Destination", format!("{}dir1-copy", server.url()))
+        .header("Overwrite", "T")
+        .send()?;
+    assert_eq!(resp.status(), 204);
+    // The destination is replaced, not merged.
+    assert!(!server.path().join("dir1-copy/keep.txt").exists());
+    assert!(server.path().join("dir1-copy/test.txt").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_overwrite_without_delete(
+    #[with(&["--allow-upload"])] server: TestServer,
+) -> Result<(), Error> {
+    std::fs::create_dir_all(server.path().join("dir1-copy"))?;
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .header("Destination", format!("{}dir1-copy", server.url()))
+        .send()?;
+    assert_eq!(resp.status(), 403);
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_destination_is_file(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    std::fs::write(server.path().join("dir1-copy"), "old")?;
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .header("Destination", format!("{}dir1-copy", server.url()))
+        .send()?;
+    assert_eq!(resp.status(), 204);
+    assert!(server.path().join("dir1-copy").is_dir());
+    assert!(server.path().join("dir1-copy/test.txt").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_into_itself(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .header("Destination", format!("{}dir1/nested", server.url()))
+        .send()?;
+    assert_eq!(resp.status(), 400);
+    assert!(!server.path().join("dir1/nested").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_file_over_existing_dir(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    std::fs::create_dir_all(server.path().join("test2.html"))?;
+    std::fs::write(server.path().join("test2.html/keep.txt"), "keep")?;
+    let resp = fetch!(b"COPY", format!("{}test.html", server.url()))
+        .header("Destination", format!("{}test2.html", server.url()))
+        .send()?;
+    assert_eq!(resp.status(), 204);
+    let resp = reqwest::blocking::get(format!("{}test2.html", server.url()))?;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.text()?, "This is test.html");
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_permission_denied_destination(
+    #[with(&["-A", "--auth", "user:pass@/dir1:rw"])] server: TestServer,
+) -> Result<(), Error> {
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .basic_auth("user", Some("pass"))
+        .header("Destination", format!("{}dir1-copy", server.url()))
+        .send()?;
+    assert_eq!(resp.status(), 403);
+    assert!(!server.path().join("dir1-copy").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_permission_denied_entry(
+    #[with(&["-A", "--auth", "user:pass@/:rw,/dir1:rw,/dir1-copy/test.txt:ro"])] server: TestServer,
+) -> Result<(), Error> {
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .basic_auth("user", Some("pass"))
+        .header("Destination", format!("{}dir1-copy", server.url()))
+        .send()?;
+    assert_eq!(resp.status(), 403);
+    assert!(!server.path().join("dir1-copy").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_overwrite_denied_with_restricted_child(
+    #[with(&["-A", "--auth", "user:pass@/:rw,/dir1:rw,/dir1-copy/secret:ro"])] server: TestServer,
+) -> Result<(), Error> {
+    std::fs::create_dir_all(server.path().join("dir1-copy/secret"))?;
+    std::fs::write(server.path().join("dir1-copy/secret/keep.txt"), "keep")?;
+
+    let resp = fetch!(b"COPY", format!("{}dir1", server.url()))
+        .basic_auth("user", Some("pass"))
+        .header("Destination", format!("{}dir1-copy", server.url()))
+        .send()?;
+    assert_eq!(resp.status(), 403);
+    assert_eq!(
+        resp.headers()
+            .get("x-duck-fs-error-code")
+            .and_then(|v| v.to_str().ok()),
+        Some("readonly-descendant")
+    );
+    assert!(server.path().join("dir1-copy/secret/keep.txt").exists());
+    Ok(())
+}
+
+#[rstest]
+fn copy_dir_large_runs_as_task(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
+    let src = server.path().join("large");
+    std::fs::create_dir_all(&src)?;
+    // More entries than an inline copy accepts.
+    for i in 0..=1000 {
+        std::fs::write(src.join(format!("f{i}.txt")), "x")?;
+    }
+
+    let resp = fetch!(b"COPY", format!("{}large", server.url()))
+        .header("Destination", format!("{}large-copy", server.url()))
+        .send()?;
+    assert_eq!(resp.status(), 202);
+    let created: serde_json::Value = serde_json::from_str(&resp.text()?)?;
+    let id = created["id"].as_u64().expect("task id");
+
+    let task_url = format!("{}__duck-fs__/tasks/{}", server.url(), id);
+    let start = std::time::Instant::now();
+    loop {
+        let value: serde_json::Value =
+            serde_json::from_str(&reqwest::blocking::get(&task_url)?.text()?)?;
+        match value["status"].as_str().unwrap_or_default() {
+            "completed" => break,
+            "failed" | "canceled" => panic!("task failed: {value}"),
+            _ => {}
+        }
+        if start.elapsed() > std::time::Duration::from_secs(10) {
+            panic!("task did not finish: {value}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(
+        std::fs::read_dir(server.path().join("large-copy"))?.count(),
+        1001
+    );
+    Ok(())
+}
+
+#[rstest]
 fn move_file(#[with(&["-A"])] server: TestServer) -> Result<(), Error> {
     let origin_url = format!("{}test.html", server.url());
     let new_url = format!("{}test2.html", server.url());

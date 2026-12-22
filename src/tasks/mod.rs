@@ -437,6 +437,15 @@ impl TaskManager {
     fn lock(&self) -> MutexGuard<'_, IndexMap<u64, Arc<Task>>> {
         self.tasks.lock().unwrap_or_else(|e| e.into_inner())
     }
+
+    /// Run a copy or move spec to completion on the caller's task instead of
+    /// registering it. WebDAV `COPY` uses this so a small collection copy can
+    /// reuse the copy engine and still answer within the request, while large
+    /// ones go through [`Self::create`] and are reported through the task API.
+    pub async fn run_inline(&self, spec: TaskSpec) -> Result<()> {
+        let task = Task::new(0, spec);
+        self.run(&task).await
+    }
 }
 
 impl std::fmt::Debug for TaskManager {

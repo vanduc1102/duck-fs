@@ -1,6 +1,33 @@
 use super::helpers::*;
 use super::*;
 
+/// Inline collection copies at most this large; bigger ones become tasks.
+const COPY_INLINE_MAX_ENTRIES: u64 = 1000;
+const COPY_INLINE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Size of a collection copy, gathered while authorizing its entries.
+#[derive(Default)]
+struct CopyTreeStats {
+    entries: u64,
+    bytes: u64,
+}
+
+impl CopyTreeStats {
+    fn is_large(&self) -> bool {
+        self.entries > COPY_INLINE_MAX_ENTRIES || self.bytes > COPY_INLINE_MAX_BYTES
+    }
+}
+
+/// Remove a file, symlink or directory tree at `path`.
+async fn remove_entry(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(path).await {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(path).await?,
+        Ok(_) => fs::remove_file(path).await?,
+        Err(_) => {}
+    }
+    Ok(())
+}
+
 impl Server {
     pub(super) async fn handle_propfind_dir(
         &self,
@@ -80,6 +107,7 @@ impl Server {
     pub(super) async fn handle_copy(
         &self,
         path: &Path,
+        user: Option<&str>,
         req: &Request,
         res: &mut Response,
     ) -> Result<()> {
@@ -90,23 +118,27 @@ impl Server {
             }
         };
 
-        let meta = fs::symlink_metadata(path).await?;
-        if meta.is_dir() {
-            DuckFsErrorCode::IsADirectory.respond(res);
-            return Ok(());
-        }
-
         if self.guard_root_contained(&dest).await {
             DuckFsErrorCode::InvalidDestination.respond(res);
             return Ok(());
         }
+
+        // Copying an entry onto itself or one of its ancestors would delete
+        // the source (or write into it) before it has been read.
+        if dest == path || dest.starts_with(path) || path.starts_with(&dest) {
+            DuckFsErrorCode::InvalidDestination.respond(res);
+            return Ok(());
+        }
+
+        let meta = fs::symlink_metadata(path).await?;
+        let dest_meta = fs::symlink_metadata(&dest).await.ok();
 
         let overwrite = req
             .headers()
             .get("overwrite")
             .map(|v| v.as_bytes() != b"F")
             .unwrap_or(true);
-        if fs::symlink_metadata(&dest).await.is_ok() {
+        if dest_meta.is_some() {
             if !overwrite {
                 DuckFsErrorCode::DestinationExists.respond(res);
                 return Ok(());
@@ -115,14 +147,223 @@ impl Server {
                 DuckFsErrorCode::DeleteDisabled.respond(res);
                 return Ok(());
             }
+            if !self.authorize_copy_destination(&dest, user, res).await {
+                return Ok(());
+            }
         }
 
-        ensure_path_parent(&dest).await?;
+        if meta.is_dir() {
+            self.handle_copy_dir(path, user, req, &dest, dest_meta.is_some(), res)
+                .await
+        } else {
+            // RFC 4918 9.8.3: an existing destination is replaced before the copy.
+            if dest_meta.is_some() {
+                remove_entry(&dest).await?;
+            }
+            ensure_path_parent(&dest).await?;
+            fs::copy(path, &dest).await?;
+            status_no_content(res);
+            Ok(())
+        }
+    }
 
-        fs::copy(path, &dest).await?;
+    /// Copy a collection, honoring the WebDAV `Depth` header.
+    ///
+    /// `Depth: 0` copies the collection itself, `Depth: infinity` (the
+    /// default) copies its members too. Small trees are copied inline through
+    /// the task copy engine; large ones are handed to the background task
+    /// manager and answered with `202 Accepted` and the task snapshot.
+    async fn handle_copy_dir(
+        &self,
+        path: &Path,
+        user: Option<&str>,
+        req: &Request,
+        dest: &Path,
+        dest_exists: bool,
+        res: &mut Response,
+    ) -> Result<()> {
+        let depth_zero = match req.headers().get("depth") {
+            None => false,
+            Some(v) if v.as_bytes().eq_ignore_ascii_case(b"0") => true,
+            Some(v) if v.as_bytes().eq_ignore_ascii_case(b"infinity") => false,
+            Some(_) => {
+                DuckFsErrorCode::InvalidDepth
+                    .respond_with(res, "Invalid depth: only 0 and infinity are allowed.");
+                return Ok(());
+            }
+        };
 
+        if depth_zero {
+            if dest_exists {
+                remove_entry(dest).await?;
+            }
+            ensure_path_parent(dest).await?;
+            fs::create_dir_all(dest).await?;
+            status_no_content(res);
+            return Ok(());
+        }
+
+        // A relative symlink resolves against its own parent, so copying a
+        // tree containing links into a different parent can change what they
+        // point at. This mirrors the MOVE guard; the per-entry authorization
+        // below only sees the locations as they are now.
+        if self.args.auth.has_rules()
+            && path.parent() != dest.parent()
+            && contains_symlink(path).await
+        {
+            DuckFsErrorCode::Forbidden.respond_with(
+                res,
+                "Forbidden: cannot copy symlinks when access rules are enabled",
+            );
+            return Ok(());
+        }
+
+        let stats = match self.authorize_copy_tree(path, dest, user).await {
+            Ok(stats) => stats,
+            Err(code) => {
+                code.respond(res);
+                return Ok(());
+            }
+        };
+
+        // The destination has been authorized above. Copies onto a new
+        // destination may run in the background; replacing an existing one
+        // stays inline so a rejected task submission cannot lose it.
+        if stats.is_large() && !dest_exists {
+            let source_rel = self.relative_parts(path).join("/");
+            let dest_rel = self.relative_parts(dest).join("/");
+            let spec = TaskSpec {
+                action: TaskAction::Copy,
+                source: format!("/{source_rel}"),
+                destination: format!("/{dest_rel}"),
+                source_abs: path.to_path_buf(),
+                destination_abs: dest.to_path_buf(),
+                owner: user.map(str::to_string),
+                conflict: ConflictPolicy::Overwrite,
+                auth: self.args.auth.clone(),
+                serve_root: self.args.serve_path.clone(),
+            };
+            match self.tasks.create(spec) {
+                Some(task) => respond_json(res, StatusCode::ACCEPTED, &task.snapshot(), false)?,
+                None => DuckFsErrorCode::TooManyTasks.respond(res),
+            }
+            return Ok(());
+        }
+
+        if dest_exists {
+            remove_entry(dest).await?;
+        }
+
+        let source_rel = self.relative_parts(path).join("/");
+        let dest_rel = self.relative_parts(dest).join("/");
+        let spec = TaskSpec {
+            action: TaskAction::Copy,
+            source: format!("/{source_rel}"),
+            destination: format!("/{dest_rel}"),
+            source_abs: path.to_path_buf(),
+            destination_abs: dest.to_path_buf(),
+            owner: user.map(str::to_string),
+            conflict: ConflictPolicy::Overwrite,
+            auth: self.args.auth.clone(),
+            serve_root: self.args.serve_path.clone(),
+        };
+
+        if let Err(err) = self.tasks.run_inline(spec).await {
+            DuckFsErrorCode::InternalError.respond_with(res, &err.to_string());
+            return Ok(());
+        }
         status_no_content(res);
         Ok(())
+    }
+
+    /// Authorize replacing an existing destination: the entry itself must be
+    /// deletable and no descendant may keep a stricter rule, since the whole
+    /// subtree is removed.
+    async fn authorize_copy_destination(
+        &self,
+        dest: &Path,
+        user: Option<&str>,
+        res: &mut Response,
+    ) -> bool {
+        let dest_rel = self.relative_parts(dest).join("/");
+        let Some(access) = self
+            .args
+            .auth
+            .user_guard(user, &dest_rel, &Method::DELETE, &self.args.serve_path)
+            .await
+        else {
+            DuckFsErrorCode::Forbidden.respond(res);
+            return false;
+        };
+        let is_dir = fs::symlink_metadata(dest)
+            .await
+            .map(|meta| meta.is_dir())
+            .unwrap_or_default();
+        if is_dir && Self::has_restricted_descendant(&access) {
+            DuckFsErrorCode::ReadonlyDescendant.respond(res);
+            return false;
+        }
+        true
+    }
+
+    /// Walk the source tree that a collection copy will read and authorize
+    /// every entry: reads on the source and writes on the matching
+    /// destination path. Returns what the copy will transfer so the caller
+    /// can decide between an inline and a background copy.
+    async fn authorize_copy_tree(
+        &self,
+        source: &Path,
+        dest: &Path,
+        user: Option<&str>,
+    ) -> std::result::Result<CopyTreeStats, DuckFsErrorCode> {
+        let has_rules = self.args.auth.has_rules();
+        let mut stats = CopyTreeStats::default();
+        let mut stack = vec![source.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let mut entries = fs::read_dir(&dir)
+                .await
+                .map_err(|_| DuckFsErrorCode::InternalError)?;
+            loop {
+                let entry = match entries.next_entry().await {
+                    Ok(Some(entry)) => entry,
+                    Ok(None) => break,
+                    Err(_) => return Err(DuckFsErrorCode::InternalError),
+                };
+                let path = entry.path();
+                let meta = fs::symlink_metadata(&path)
+                    .await
+                    .map_err(|_| DuckFsErrorCode::InternalError)?;
+                stats.entries += 1;
+                if meta.is_file() {
+                    stats.bytes = stats.bytes.saturating_add(meta.len());
+                }
+                if has_rules {
+                    let rel = self.relative_parts(&path).join("/");
+                    if !self
+                        .args
+                        .auth
+                        .can_access(user, &rel, &Method::GET, &self.args.serve_path)
+                        .await
+                    {
+                        return Err(DuckFsErrorCode::Forbidden);
+                    }
+                    let dest_path = dest.join(path.strip_prefix(source).unwrap_or(&path));
+                    let dest_rel = self.relative_parts(&dest_path).join("/");
+                    if !self
+                        .args
+                        .auth
+                        .can_access(user, &dest_rel, &Method::PUT, &self.args.serve_path)
+                        .await
+                    {
+                        return Err(DuckFsErrorCode::Forbidden);
+                    }
+                }
+                if meta.is_dir() {
+                    stack.push(path);
+                }
+            }
+        }
+        Ok(stats)
     }
 
     pub(super) async fn handle_move(

@@ -39,6 +39,12 @@
         </div>
         <nav class="breadcrumb flex-grow-1 mb-0" aria-label="Breadcrumb"></nav>
         <div class="toolbox-right d-flex align-items-center gap-1 flex-shrink-0">
+          <button type="button" class="bucket-btn hidden btn btn-sm btn-outline-primary severity severity-primary" id="bucketBtn" title="Selection bucket" aria-label="Selection bucket">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-bucket" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2.522 5H2a.5.5 0 0 0-.494.574l1.372 9.149A1.5 1.5 0 0 0 4.36 16h7.278a1.5 1.5 0 0 0 1.483-1.277l1.373-9.149A.5.5 0 0 0 14 5h-.522A5.5 5.5 0 0 0 2.522 5m1.005 0a4.5 4.5 0 0 1 8.946 0z" />
+            </svg>
+            <span class="bucket-badge badge bg-primary ms-1" id="bucketBadge">0</span>
+          </button>
           <button type="button" class="trash-btn hidden btn btn-sm btn-outline-secondary severity severity-secondary" id="trashBtn" data-bs-toggle="offcanvas" data-bs-target="#trashOffcanvas" aria-controls="trashOffcanvas" title="Trash" aria-label="Trash">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-trash" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
@@ -657,6 +663,13 @@
             </svg>
             <span class="d-none d-sm-inline">Delete</span>
           </button>
+          <button type="button" class="btn btn-sm btn-outline-primary me-2" id="previewBucketBtn" title="Add to bucket" aria-label="Add to bucket">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-plus-circle" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
+              <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
+            </svg>
+            <span class="d-none d-sm-inline">Bucket</span>
+          </button>
           <a class="btn btn-sm btn-outline-secondary me-auto" id="previewOpenLink" href="#" target="_blank" rel="noopener">Open in new tab</a>
           <button type="button" class="btn btn-sm btn-outline-secondary" id="previewPrevBtn" title="Previous (Left arrow)" aria-label="Previous item">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-chevron-left" viewBox="0 0 16 16" aria-hidden="true">
@@ -694,6 +707,27 @@
           <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" id="unsavedCancelBtn">Cancel</button>
           <button type="button" class="btn btn-sm btn-outline-danger" id="unsavedDiscardBtn">Discard</button>
           <button type="button" class="btn btn-sm btn-primary" id="unsavedSaveBtn">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="bucketModal" tabindex="-1" aria-labelledby="bucketModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="bucketModalLabel">Selection bucket</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="text-secondary small mb-2" id="bucketEmpty">Bucket is empty.</div>
+          <ul class="list-group" id="bucketList"></ul>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-danger" id="bucketDeleteBtn">Delete all</button>
+          <button type="button" class="btn btn-sm btn-outline-warning" id="bucketMoveBtn">Move to new folder</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="bucketCopyBtn">Copy to new folder</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="bucketClearBtn">Clear</button>
         </div>
       </div>
     </div>

@@ -7281,14 +7281,23 @@ function handleBucketAddShortcut(event) {
     if (sources.length === 0) return;
     event.preventDefault();
     addToBucket(sources);
+    showToast("Added selected items to bucket (B)", "primary");
     return;
   }
-  const index = focusedPathIndex();
+  let index = focusedPathIndex();
+  if (index == null) {
+    const first = visiblePathContainers()[0];
+    if (first) {
+      first.focus({ preventScroll: true });
+      index = focusedPathIndex();
+    }
+  }
   if (index == null) return;
   const file = DATA.paths && DATA.paths[index];
   if (!file) return;
   event.preventDefault();
   addToBucket([joinRootPath(DATA.href, file.name)]);
+  showToast(`Added ${file.name} to bucket (B)`, "primary");
 }
 
 function showToast(message, variant = "primary") {

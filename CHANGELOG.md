@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.19] - 2026-12-23
+
+### Features
+
+- Added a selection bucket with a badge count, review modal, and delete/move/copy-to-new-folder actions; items can be added from the context menu and preview modal, with a keyboard shortcut and list/grid review modes (#93, #99).
+- Added delete support in the preview lightbox, including the Delete key and advancing to the next item (#86).
+- Made the preview lightbox fullscreen on small screens (#95).
+
+### Changes
+
+- Made Download a single dropdown for archive formats (#84).
+- Grouped download and upload controls and removed the empty placeholder space (#80, #82, #89).
+- Grouped Download as options in the context menu (#91).
+
 ## [1.0.18] - 2026-12-23
 
 ### Changes

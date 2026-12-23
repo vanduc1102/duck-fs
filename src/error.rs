@@ -27,6 +27,7 @@ pub enum DuckFsErrorCode {
     InvalidTask,
     InvalidCleanup,
     UploadDigestMismatch,
+    InvalidSearch,
     // 403
     Forbidden,
     ReadonlyDescendant,
@@ -63,6 +64,7 @@ impl DuckFsErrorCode {
             InvalidTask => "invalid-task",
             InvalidCleanup => "invalid-cleanup",
             UploadDigestMismatch => "upload-digest-mismatch",
+            InvalidSearch => "invalid-search",
             Forbidden => "forbidden",
             ReadonlyDescendant => "readonly-descendant",
             UploadDisabled => "upload-disabled",
@@ -86,7 +88,7 @@ impl DuckFsErrorCode {
         use DuckFsErrorCode::*;
         match self {
             InvalidPath | InvalidUploadOffset | InvalidDepth | InvalidDestination | InvalidTask
-            | InvalidCleanup | UploadDigestMismatch => StatusCode::BAD_REQUEST,
+            | InvalidCleanup | UploadDigestMismatch | InvalidSearch => StatusCode::BAD_REQUEST,
             Forbidden | ReadonlyDescendant | UploadDisabled | DeleteDisabled | HashDisabled
             | IsADirectory | InternalError => StatusCode::FORBIDDEN,
             ArchiveDisabled | TaskNotFound => StatusCode::NOT_FOUND,
@@ -110,6 +112,7 @@ impl DuckFsErrorCode {
             InvalidTask => "Invalid Task Request",
             InvalidCleanup => "Invalid Cleanup Request",
             UploadDigestMismatch => "Bad Request: upload digest mismatch",
+            InvalidSearch => "Invalid Search Query",
             Forbidden => "Forbidden",
             ReadonlyDescendant => "Forbidden: the target directory contains read-only entries",
             UploadDisabled => "Forbidden: upload is disabled",
@@ -151,7 +154,7 @@ mod tests {
     #[test]
     fn codes_are_unique() {
         use DuckFsErrorCode::*;
-        const ALL: [DuckFsErrorCode; 23] = [
+        const ALL: [DuckFsErrorCode; 24] = [
             InvalidPath,
             InvalidUploadOffset,
             InvalidDepth,
@@ -159,6 +162,7 @@ mod tests {
             InvalidTask,
             InvalidCleanup,
             UploadDigestMismatch,
+            InvalidSearch,
             Forbidden,
             ReadonlyDescendant,
             UploadDisabled,

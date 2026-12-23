@@ -25,6 +25,7 @@
  * @property {string} user
  * @property {boolean} dir_exists
  * @property {string} editable
+ * @property {{query: string, mode: "substr"|"glob"|"regex", limit: number, truncated: boolean}} [search]
  */
 
 /**
@@ -62,6 +63,8 @@ var DIR_EMPTY_NOTE;
  * @type {PARAMS}
  * @typedef {object} PARAMS
  * @property {string} q
+ * @property {"substr"|"glob"|"regex"} [qmode]
+ * @property {string} [limit]
  * @property {string} sort
  * @property {string} order
  */
@@ -2349,6 +2352,7 @@ async function setupIndexPage() {
 
   if (DATA.allow_search) {
     setupSearch();
+    setupSearchNotice();
   }
 
   setupViewToggle();
@@ -3090,8 +3094,33 @@ function setupDownloadWithToken() {
 function setupSearch() {
   const $searchbar = document.querySelector(".searchbar");
   const $search = document.getElementById("search");
+  const $mode = document.getElementById("searchMode");
   const $clear = document.getElementById("searchClearBtn");
   $searchbar.classList.remove("hidden");
+
+  const placeholders = {
+    substr: "Search",
+    glob: "Glob, e.g. *.rs",
+    regex: "Regex, e.g. \\.rs$",
+  };
+  const titles = {
+    substr: "Searching for folders or files",
+    glob: "Glob pattern, matched against paths, e.g. *.rs or src/**",
+    regex: "Regular expression, matched against paths, e.g. ^src/.*\\.rs$",
+  };
+  const syncMode = () => {
+    if (!$search) return;
+    const mode = $mode ? $mode.value : "substr";
+    $search.placeholder = placeholders[mode] || "Search";
+    $search.title = titles[mode] || titles.substr;
+  };
+  if ($mode) {
+    if (PARAMS.qmode && placeholders[PARAMS.qmode] !== undefined) {
+      $mode.value = PARAMS.qmode;
+    }
+    $mode.addEventListener("change", syncMode);
+  }
+  syncMode();
 
   const updateClearState = () => {
     if (!$clear) return;
@@ -3104,8 +3133,14 @@ function setupSearch() {
   const clearSearch = () => {
     if ($search) $search.value = "";
     const url = new URL(window.location.href);
-    if (url.searchParams.has("q")) {
-      url.searchParams.delete("q");
+    let changed = false;
+    for (const key of ["q", "qmode", "limit"]) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
       location.href = url.toString();
       return;
     }
@@ -3117,11 +3152,18 @@ function setupSearch() {
     event.preventDefault();
     const formData = new FormData($searchbar);
     const q = formData.get("q");
-    let href = baseUrl();
+    const url = new URL(baseUrl());
     if (q) {
-      href += "?q=" + encodeURIComponent(q);
+      url.searchParams.set("q", q);
+      const qmode = formData.get("qmode");
+      if (qmode && qmode !== "substr") {
+        url.searchParams.set("qmode", qmode);
+      }
+      if (PARAMS.limit) {
+        url.searchParams.set("limit", PARAMS.limit);
+      }
     }
-    location.href = href;
+    location.href = url.toString();
   });
 
   if (PARAMS.q) {
@@ -3130,6 +3172,17 @@ function setupSearch() {
   $search?.addEventListener("input", updateClearState);
   $clear?.addEventListener("click", clearSearch);
   updateClearState();
+}
+
+/**
+ * Explain when a search stopped at its result limit.
+ */
+function setupSearchNotice() {
+  const $notice = document.getElementById("searchNotice");
+  if (!$notice || !DATA.search || !DATA.search.truncated) return;
+  const limit = DATA.search.limit;
+  $notice.textContent = `Showing the first ${limit} results. Refine the search to see more.`;
+  $notice.classList.remove("hidden");
 }
 
 function setupIndexDownload() {

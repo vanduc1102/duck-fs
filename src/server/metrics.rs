@@ -22,8 +22,8 @@ impl Server {
             return Ok(());
         }
 
-        let user = match self
-            .args
+        let args = self.args();
+        let user = match args
             .auth
             .identify(relative_path, &method, request_target, authorization, token)
             .await
@@ -34,14 +34,13 @@ impl Server {
                 return Ok(());
             }
         };
-        let can_read = self
-            .args
+        let can_read = args
             .auth
             .user_guard(
                 user.as_deref(),
                 relative_path,
                 &Method::GET,
-                &self.args.serve_path,
+                &args.serve_path,
             )
             .await
             .is_some_and(|access| !access.perm().indexonly());

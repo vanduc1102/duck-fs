@@ -103,7 +103,8 @@ impl Server {
         if !head_only {
             let path_buf = path.to_path_buf();
             let root = path_buf.clone();
-            let hidden = Arc::new(self.args.hidden.to_vec());
+            let args = self.args();
+            let hidden = Arc::new(args.hidden.to_vec());
             let prefix = self.relative_parts(path);
 
             // Collect one extra entry: seeing it means the walk was cut by the
@@ -113,9 +114,9 @@ impl Server {
                 self.running.clone(),
                 path_buf,
                 hidden,
-                self.args.allow_symlink,
-                self.args.serve_path.clone(),
-                self.args.auth.clone(),
+                args.allow_symlink,
+                args.serve_path.clone(),
+                args.auth.clone(),
                 user.clone(),
                 Some(limit.saturating_add(1)),
                 move |entry| matcher.is_match(entry, &root),
@@ -182,12 +183,13 @@ impl Server {
         }
         let (writer, reader) = tokio::io::duplex(BUF_SIZE);
         let path = path.to_owned();
-        let hidden = self.args.hidden.clone();
+        let args = self.args();
+        let hidden = args.hidden.clone();
         let running = self.running.clone();
-        let compress = self.args.compress;
-        let follow_symlinks = self.args.allow_symlink;
-        let serve_path = self.args.serve_path.clone();
-        let auth = self.args.auth.clone();
+        let compress = args.compress;
+        let follow_symlinks = args.allow_symlink;
+        let serve_path = args.serve_path.clone();
+        let auth = args.auth.clone();
         tokio::spawn(async move {
             let result = match format {
                 ArchiveFormat::Zip => {
@@ -248,6 +250,7 @@ impl Server {
         access_paths: AccessPaths,
         res: &mut Response,
     ) -> Result<()> {
+        let args = self.args();
         let index_path = path.join(INDEX_NAME);
         let index_readable = if fs::metadata(&index_path)
             .await
@@ -257,20 +260,14 @@ impl Server {
         {
             let prefix = self.relative_parts(path);
             let access = access_paths
-                .entry_access(INDEX_NAME, &prefix, Some(&self.args.serve_path))
+                .entry_access(INDEX_NAME, &prefix, Some(&args.serve_path))
                 .await;
             let index_rel = self.relative_parts(&index_path).join("/");
             !access.perm.indexonly()
                 && !self.guard_root_contained(&index_path).await
-                && self
-                    .args
+                && args
                     .auth
-                    .can_access(
-                        user.as_deref(),
-                        &index_rel,
-                        &Method::GET,
-                        &self.args.serve_path,
-                    )
+                    .can_access(user.as_deref(), &index_rel, &Method::GET, &args.serve_path)
                     .await
         } else {
             false
@@ -278,7 +275,7 @@ impl Server {
         if index_readable {
             self.handle_send_file(&index_path, headers, head_only, res)
                 .await?;
-        } else if self.args.render_try_index {
+        } else if args.render_try_index {
             self.handle_ls_dir(path, true, query_params, head_only, user, access_paths, res)
                 .await?;
         } else {
@@ -295,7 +292,8 @@ impl Server {
         user: Option<&str>,
         res: &mut Response,
     ) -> Result<()> {
-        let mut pathitem = match self.to_pathitem(path, &self.args.serve_path).await? {
+        let args = self.args();
+        let mut pathitem = match self.to_pathitem(path, &args.serve_path).await? {
             Some(v) => v,
             None => {
                 status_not_found(res);
@@ -336,11 +334,11 @@ impl Server {
         res: &mut Response,
     ) -> Result<()> {
         if path.extension().is_none() {
-            let index_path = self.args.serve_path.join(INDEX_NAME);
-            if self
-                .args
+            let args = self.args();
+            let index_path = args.serve_path.join(INDEX_NAME);
+            if args
                 .auth
-                .can_read(user.as_deref(), INDEX_NAME, &self.args.serve_path)
+                .can_read(user.as_deref(), INDEX_NAME, &args.serve_path)
                 .await
                 && !self.guard_root_contained(&index_path).await
             {
@@ -359,7 +357,8 @@ impl Server {
         head_only: bool,
         res: &mut Response,
     ) -> Result<()> {
-        if let Some(error_page) = &self.args.error_page {
+        let args = self.args();
+        if let Some(error_page) = &args.error_page {
             if !has_query_flag(query_params, "noscript") {
                 self.handle_send_error_page(error_page, head_only, res)
                     .await?;
@@ -397,11 +396,12 @@ impl Server {
     }
 
     pub(super) fn render_html(&self, html: &str) -> String {
+        let args = self.args();
         html.replace(
             "__ASSETS_PREFIX__",
-            &format!("{}{}", self.args.uri_prefix, self.assets_prefix),
+            &format!("{}{}", args.uri_prefix, self.assets_prefix),
         )
-        .replace("__PATH_PREFIX__", &self.args.uri_prefix)
+        .replace("__PATH_PREFIX__", &args.uri_prefix)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -476,23 +476,21 @@ impl Server {
             }
             return Ok(());
         }
-        let href = format!(
-            "/{}",
-            normalize_path(path.strip_prefix(&self.args.serve_path)?)
-        );
+        let args = self.args();
+        let href = format!("/{}", normalize_path(path.strip_prefix(&args.serve_path)?));
         let readwrite =
             access_paths.perm().readwrite() && self.path_readwrite(path, user.as_deref()).await;
         let data = IndexData {
             kind: DataKind::Index,
             href,
-            uri_prefix: self.args.uri_prefix.clone(),
+            uri_prefix: args.uri_prefix.clone(),
             version: env!("CARGO_PKG_VERSION").to_string(),
-            allow_upload: self.args.allow_upload && readwrite,
-            allow_delete: self.args.allow_delete && readwrite,
-            allow_search: self.args.allow_search,
-            allow_archive: self.args.allow_archive,
+            allow_upload: args.allow_upload && readwrite,
+            allow_delete: args.allow_delete && readwrite,
+            allow_search: args.allow_search,
+            allow_archive: args.allow_archive,
             dir_exists: exist,
-            auth: self.args.auth.has_users(),
+            auth: args.auth.has_users(),
             user,
             search,
             paths,
@@ -578,8 +576,9 @@ impl Server {
         user: Option<&str>,
     ) {
         let base_name = get_file_name(entry_path);
+        let args = self.args();
         if let Ok(Some(mut item)) = self.to_pathitem(entry_path, base_path).await {
-            if is_hidden(&self.args.hidden, base_name, item.is_dir()) {
+            if is_hidden(&args.hidden, base_name, item.is_dir()) {
                 return;
             }
             let Some(access) = self
@@ -606,10 +605,11 @@ impl Server {
         prefix: &[&str],
         user: Option<&str>,
     ) -> Option<EntryAccess> {
+        let args = self.args();
         let mut access = access_paths
-            .entry_access(entry_name, prefix, Some(&self.args.serve_path))
+            .entry_access(entry_name, prefix, Some(&args.serve_path))
             .await;
-        if self.args.auth.has_rules() && self.path_resolves_elsewhere(entry_path).await {
+        if args.auth.has_rules() && self.path_resolves_elsewhere(entry_path).await {
             // The entry is reached through a link, either as the entry itself
             // or as a parent component. Check the canonical target so a
             // listing cannot expose entries the target rule denies.
@@ -629,13 +629,12 @@ impl Server {
             if access.perm.readwrite()
                 && !access.restricted
                 && !self.path_is_symlink(entry_path).await
-                && self
-                    .args
+                && args
                     .auth
                     .target_has_restricted_descendant(
                         user,
                         &self.relative_parts(entry_path).join("/"),
-                        &self.args.serve_path,
+                        &args.serve_path,
                     )
                     .await
             {
@@ -651,10 +650,11 @@ impl Server {
         base_path: P,
     ) -> Result<Option<PathItem>> {
         let path = path.as_ref();
+        let args = self.args();
         let (meta, meta2) = tokio::join!(fs::metadata(&path), fs::symlink_metadata(&path));
         let (meta, meta2) = (meta?, meta2?);
         let is_symlink = meta2.is_symlink();
-        if !self.args.allow_symlink && is_symlink && !self.is_root_contained(path).await {
+        if !args.allow_symlink && is_symlink && !self.is_root_contained(path).await {
             return Ok(None);
         }
         let is_dir = meta.is_dir();
@@ -680,7 +680,7 @@ impl Server {
                         .await
                         .map(|v| v.is_dir())
                         .unwrap_or_default();
-                    if is_hidden(&self.args.hidden, base_name, is_dir) {
+                    if is_hidden(&args.hidden, base_name, is_dir) {
                         continue;
                     }
                     count += 1;

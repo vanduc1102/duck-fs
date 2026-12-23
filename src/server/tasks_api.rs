@@ -42,8 +42,8 @@ impl Server {
 
         let authorization = req.headers().get(AUTHORIZATION).cloned();
         let request_target = req.uri().to_string();
-        let user = match self
-            .args
+        let args = self.args();
+        let user = match args
             .auth
             .identify(
                 relative_path,
@@ -60,10 +60,9 @@ impl Server {
                 return Ok(());
             }
         };
-        let can_upgrade = self
-            .args
+        let can_upgrade = args
             .auth
-            .user_guard(user.as_deref(), "", &Method::POST, &self.args.serve_path)
+            .user_guard(user.as_deref(), "", &Method::POST, &args.serve_path)
             .await
             .is_some_and(|access| access.perm().readwrite());
         if !can_upgrade {
@@ -117,7 +116,7 @@ impl Server {
     ) -> Result<()> {
         let method = req.method().clone();
         let user = match self
-            .args
+            .args()
             .auth
             .identify(relative_path, &method, request_target, authorization, token)
             .await
@@ -218,11 +217,12 @@ impl Server {
         user: Option<String>,
         res: &mut Response,
     ) -> Result<()> {
-        if input.action != TaskAction::Info && !self.args.allow_upload {
+        let args = self.args();
+        if input.action != TaskAction::Info && !args.allow_upload {
             DuckFsErrorCode::UploadDisabled.respond(res);
             return Ok(());
         }
-        if input.action == TaskAction::Move && !self.args.allow_delete {
+        if input.action == TaskAction::Move && !args.allow_delete {
             DuckFsErrorCode::DeleteDisabled.respond(res);
             return Ok(());
         }
@@ -280,14 +280,13 @@ impl Server {
             TaskAction::Info => Method::GET,
             TaskAction::Copy => Method::PUT,
         };
-        let Some(source_access) = self
-            .args
+        let Some(source_access) = args
             .auth
             .user_guard(
                 user.as_deref(),
                 &source_rel,
                 &source_method,
-                &self.args.serve_path,
+                &args.serve_path,
             )
             .await
         else {
@@ -302,15 +301,9 @@ impl Server {
             return Ok(());
         }
         if input.action != TaskAction::Info {
-            let Some(dest_access) = self
-                .args
+            let Some(dest_access) = args
                 .auth
-                .user_guard(
-                    user.as_deref(),
-                    &dest_rel,
-                    &Method::PUT,
-                    &self.args.serve_path,
-                )
+                .user_guard(user.as_deref(), &dest_rel, &Method::PUT, &args.serve_path)
                 .await
             else {
                 DuckFsErrorCode::Forbidden.respond(res);
@@ -319,7 +312,7 @@ impl Server {
             if let Ok(dest_meta) = fs::symlink_metadata(&dest_abs).await {
                 if input.action == TaskAction::Copy
                     && input.conflict != ConflictPolicy::Skip
-                    && !self.args.allow_delete
+                    && !args.allow_delete
                 {
                     DuckFsErrorCode::DeleteDisabled.respond(res);
                     return Ok(());
@@ -332,7 +325,7 @@ impl Server {
             }
         }
         if input.action == TaskAction::Move
-            && self.args.auth.has_rules()
+            && args.auth.has_rules()
             && source_abs.parent() != dest_abs.parent()
             && contains_symlink(&source_abs).await
         {
@@ -350,8 +343,8 @@ impl Server {
             destination_abs: dest_abs,
             owner: user,
             conflict: input.conflict,
-            auth: self.args.auth.clone(),
-            serve_root: self.args.serve_path.clone(),
+            auth: args.auth.clone(),
+            serve_root: args.serve_path.clone(),
         };
         let Some(task) = self.tasks.create(spec) else {
             DuckFsErrorCode::TooManyTasks.respond(res);
@@ -407,6 +400,7 @@ impl Server {
         kinds: &[String],
         user: Option<&str>,
     ) -> Result<CleanupResult> {
+        let args = self.args();
         let mut candidates: Vec<(PathBuf, bool)> = vec![];
         let mut walker = WalkDir::new(path)
             .min_depth(1)
@@ -430,10 +424,9 @@ impl Server {
         let mut result = CleanupResult::default();
         for (candidate, is_dir) in candidates {
             let rel_path = self.relative_parts(&candidate).join("/");
-            let Some(entry_guard) = self
-                .args
+            let Some(entry_guard) = args
                 .auth
-                .user_guard(user, &rel_path, &Method::DELETE, &self.args.serve_path)
+                .user_guard(user, &rel_path, &Method::DELETE, &args.serve_path)
                 .await
             else {
                 result.skipped += 1;

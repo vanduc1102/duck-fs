@@ -30,7 +30,8 @@ impl Server {
         req: Request,
         res: &mut Response,
     ) -> Result<()> {
-        let limit = self.args.max_upload_size;
+        let args = self.args();
+        let limit = args.max_upload_size;
         let start = upload_offset.unwrap_or(0);
 
         // Reject an oversized upload before touching the filesystem when the
@@ -187,7 +188,7 @@ impl Server {
         res: &mut Response,
     ) -> Result<bool> {
         if let Some(name) = req_path.strip_prefix(&self.assets_prefix) {
-            match self.args.assets.as_ref() {
+            match self.args().assets.as_ref() {
                 Some(assets_path) => {
                     let path = match join_within(assets_path, name) {
                         Some(path) => path,
@@ -467,10 +468,8 @@ impl Server {
     ) -> Result<()> {
         let (file, meta) = tokio::join!(fs::File::open(path), fs::metadata(path),);
         let (file, meta) = (file?, meta?);
-        let href = format!(
-            "/{}",
-            normalize_path(path.strip_prefix(&self.args.serve_path)?)
-        );
+        let args = self.args();
+        let href = format!("/{}", normalize_path(path.strip_prefix(&args.serve_path)?));
         let mut buffer: Vec<u8> = vec![];
         file.take(1024).read_to_end(&mut buffer).await?;
         let editable =
@@ -480,11 +479,11 @@ impl Server {
         let data = EditData {
             href,
             kind,
-            uri_prefix: self.args.uri_prefix.clone(),
+            uri_prefix: args.uri_prefix.clone(),
             version: env!("CARGO_PKG_VERSION").to_string(),
-            allow_upload: self.args.allow_upload && readwrite,
-            allow_delete: self.args.allow_delete && readwrite,
-            auth: self.args.auth.has_users(),
+            allow_upload: args.allow_upload && readwrite,
+            allow_delete: args.allow_delete && readwrite,
+            auth: args.auth.has_users(),
             user,
             editable,
         };
@@ -539,7 +538,7 @@ impl Server {
                 return Ok(());
             }
         };
-        let output = self.args.auth.generate_token(relative_path, &user)?;
+        let output = self.args().auth.generate_token(relative_path, &user)?;
         res.headers_mut()
             .typed_insert(ContentType::from(mime_guess::mime::TEXT_PLAIN_UTF_8));
         res.headers_mut()

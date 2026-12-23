@@ -166,7 +166,6 @@ mod tests {
     fn codes_are_unique() {
         use DuckFsErrorCode::*;
         const ALL: [DuckFsErrorCode; 27] = [
-
             InvalidPath,
             InvalidUploadOffset,
             InvalidDepth,

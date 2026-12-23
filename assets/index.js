@@ -480,6 +480,15 @@ let ignoredTaskIds = new Set();
 let taskPollInFlight = false;
 let taskPollTimer = null;
 
+/** @type {string[]} */
+let bucketItems = [];
+try {
+  bucketItems = JSON.parse(localStorage.getItem("duck-fs-bucket") || "[]") || [];
+} catch {
+  bucketItems = [];
+}
+if (!Array.isArray(bucketItems)) bucketItems = [];
+
 /** @type {TrashEntry[]} */
 let trashEntries = [];
 
@@ -548,6 +557,7 @@ async function ready() {
   clipboardState = loadClipboard();
   setupTaskUI();
   setupTrashUI();
+  setupBucketUI();
   setupConflictModal();
   setupInfoModal();
   setupRenameModal();
@@ -2042,6 +2052,11 @@ function runContextMenuAction(action, target) {
     case "new-file":
       promptNewFile();
       break;
+    case "bucket-add": {
+      const file = DATA.paths && DATA.paths[target.index];
+      if (file) addToBucket([joinRootPath(DATA.href, file.name)]);
+      break;
+    }
     case "upload":
       document.getElementById("file")?.click();
       break;
@@ -2204,6 +2219,9 @@ function itemContextMenuHtml(index) {
     contextMenuItem("new-file", ICONS.newFile, "New file", {
       disabled: !canWrite,
       title: canWrite ? "New file" : "New file is unavailable in this folder",
+    }),
+    contextMenuItem("bucket-add", ICONS.copy, "Add to bucket", {
+      title: `Add ${file.name} to selection bucket`,
     }),
   );
   parts.push(contextMenuSeparator());
@@ -3305,6 +3323,7 @@ let $previewOpenLink = null;
 let $previewPrevBtn = null;
 let $previewNextBtn = null;
 let $previewDeleteBtn = null;
+let $previewBucketBtn = null;
 
 /** @type {number[]} indexes into DATA.paths of the previewable entries */
 let previewEntries = [];
@@ -3335,6 +3354,7 @@ function setupPreview() {
   $previewPrevBtn = document.getElementById("previewPrevBtn");
   $previewNextBtn = document.getElementById("previewNextBtn");
   $previewDeleteBtn = document.getElementById("previewDeleteBtn");
+  $previewBucketBtn = document.getElementById("previewBucketBtn");
   if (!$previewModal || !$previewStage || !$previewPrevBtn || !$previewNextBtn)
     return;
   $pathsTableBody.addEventListener("click", handlePreviewClick);
@@ -3346,6 +3366,14 @@ function setupPreview() {
   $previewNextBtn.addEventListener("click", () => stepPreview(1));
   if ($previewDeleteBtn) {
     $previewDeleteBtn.addEventListener("click", () => deletePreviewItem());
+  }
+  if ($previewBucketBtn) {
+    $previewBucketBtn.addEventListener("click", () => {
+      const file = currentPreviewFile();
+      if (!file) return;
+      const index = previewEntries[previewPosition];
+      addToBucket([joinRootPath(DATA.href, file.name)]);
+    });
   }
   $previewModal.addEventListener("keydown", handlePreviewModalKeydown);
   $previewModal.addEventListener("hidden.bs.modal", teardownPreview);
@@ -6880,6 +6908,203 @@ async function emptyTrash() {
   } catch (err) {
     showToast(`Failed to empty trash: ${err.message}`, "danger");
   }
+}
+
+function setupBucketUI() {
+  const $btn = document.getElementById("bucketBtn");
+  const $badge = document.getElementById("bucketBadge");
+  const $modal = document.getElementById("bucketModal");
+  if (!$btn || !$badge || !$modal) return;
+  $btn.classList.remove("hidden");
+  updateBucketBadge();
+  $btn.addEventListener("click", () => {
+    renderBucketList();
+    window.bootstrap?.Modal?.getOrCreateInstance($modal).show();
+  });
+  document.getElementById("bucketClearBtn")?.addEventListener("click", () => {
+    bucketItems = [];
+    bucketSave();
+    updateBucketBadge();
+    renderBucketList();
+  });
+  document.getElementById("bucketDeleteBtn")?.addEventListener("click", async () => {
+    await bucketDelete();
+  });
+  document.getElementById("bucketMoveBtn")?.addEventListener("click", async () => {
+    await bucketMoveToNewFolder();
+  });
+  document.getElementById("bucketCopyBtn")?.addEventListener("click", async () => {
+    await bucketCopyToNewFolder();
+  });
+  renderBucketList();
+}
+
+function bucketSave() {
+  try {
+    localStorage.setItem("duck-fs-bucket", JSON.stringify(bucketItems));
+  } catch {}
+}
+
+function updateBucketBadge() {
+  const $badge = document.getElementById("bucketBadge");
+  const $btn = document.getElementById("bucketBtn");
+  if (!$badge || !$btn) return;
+  const count = bucketItems.length;
+  $badge.textContent = String(count);
+  $badge.classList.toggle("hidden", count === 0);
+  $btn.classList.toggle("btn-outline-primary", count === 0);
+}
+
+function addToBucket(paths) {
+  let added = 0;
+  for (const p of paths) {
+    if (p && !bucketItems.includes(p)) {
+      bucketItems.push(p);
+      added++;
+    }
+  }
+  if (added > 0) {
+    bucketSave();
+    updateBucketBadge();
+    showToast(
+      `Added ${added} item${added === 1 ? "" : "s"} to bucket`,
+      "primary",
+    );
+  }
+}
+
+function removeFromBucket(path) {
+  bucketItems = bucketItems.filter((item) => item !== path);
+  bucketSave();
+  updateBucketBadge();
+  renderBucketList();
+}
+
+function renderBucketList() {
+  const $list = document.getElementById("bucketList");
+  const $empty = document.getElementById("bucketEmpty");
+  if (!$list) return;
+  if (bucketItems.length === 0) {
+    $list.innerHTML = "";
+    if ($empty) $empty.classList.remove("hidden");
+    return;
+  }
+  if ($empty) $empty.classList.add("hidden");
+  $list.innerHTML = bucketItems
+    .map(
+      (path, idx) => `
+    <li class="list-group-item d-flex align-items-center justify-content-between gap-2">
+      <span class="text-truncate" title="${escapeHtml(path)}">${escapeHtml(path)}</span>
+      <button type="button" class="btn btn-sm btn-outline-danger bucket-remove-btn" data-index="${idx}" aria-label="Remove">
+        ×
+      </button>
+    </li>`,
+    )
+    .join("");
+  $list.querySelectorAll(".bucket-remove-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const index = Number(btn.dataset.index);
+      if (Number.isInteger(index) && bucketItems[index]) {
+        removeFromBucket(bucketItems[index]);
+      }
+    });
+  });
+}
+
+async function bucketDelete() {
+  if (bucketItems.length === 0) return;
+  if (!confirm(`Delete ${bucketItems.length} bucket item(s)?`)) return;
+  try {
+    await checkAuth();
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+  const failures = [];
+  const removed = [];
+  for (const path of [...bucketItems]) {
+    try {
+      const res = await fetch(pathUrl(path), { method: "DELETE" });
+      await assertResOK(res);
+      removed.push(path);
+    } catch (err) {
+      failures.push(`${path}: ${err.message}`);
+    }
+  }
+  bucketItems = bucketItems.filter((p) => !removed.includes(p));
+  bucketSave();
+  updateBucketBadge();
+  renderBucketList();
+  if (failures.length > 0) alert(failures.join("\\n"));
+  if (removed.length > 0) {
+    showToast(
+      `Deleted ${removed.length} item${removed.length === 1 ? "" : "s"}`,
+      "success",
+    );
+  }
+}
+
+function pathUrl(path) {
+  let base = location.origin;
+  const prefix = (DATA && DATA.uri_prefix) || "";
+  if (prefix && prefix !== "/") base += prefix;
+  if (!base.endsWith("/")) base += "/";
+  return base + path.split("/").map(encodeURIComponent).join("/");
+}
+
+async function bucketMoveToNewFolder() {
+  if (bucketItems.length === 0) return;
+  const name = prompt("New folder name");
+  if (!name) return;
+  const folderUrl = newUrl(name);
+  try {
+    await checkAuth();
+    const res = await fetch(folderUrl, { method: "MKCOL" });
+    await assertResOK(res);
+  } catch (err) {
+    alert(createFolderErrorText(name, err));
+    return;
+  }
+  const jobs = bucketItems.map((source) => ({
+    source,
+    destination: `${joinRootPath(DATA.href, name)}/${rootPathBaseName(source)}`,
+  }));
+  // normalize destination (remove double slash)
+  for (const job of jobs) {
+    job.destination = job.destination.replace(/\/\//g, "/");
+  }
+  await runTransferJobs("move", jobs);
+  bucketItems = [];
+  bucketSave();
+  updateBucketBadge();
+  renderBucketList();
+}
+
+async function bucketCopyToNewFolder() {
+  if (bucketItems.length === 0) return;
+  const name = prompt("New folder name");
+  if (!name) return;
+  const folderUrl = newUrl(name);
+  try {
+    await checkAuth();
+    const res = await fetch(folderUrl, { method: "MKCOL" });
+    await assertResOK(res);
+  } catch (err) {
+    alert(createFolderErrorText(name, err));
+    return;
+  }
+  const jobs = bucketItems.map((source) => ({
+    source,
+    destination: `${joinRootPath(DATA.href, name)}/${rootPathBaseName(source)}`,
+  }));
+  for (const job of jobs) {
+    job.destination = job.destination.replace(/\/\//g, "/");
+  }
+  await runTransferJobs("copy", jobs);
+  bucketItems = [];
+  bucketSave();
+  updateBucketBadge();
+  renderBucketList();
 }
 
 function showToast(message, variant = "primary") {

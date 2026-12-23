@@ -1,6 +1,6 @@
 [package]
 name = "duck-fs"
-version = "1.0.19"
+version = "1.0.20"
 edition = "2021"
 authors = ["sigoden <sigoden@gmail.com>"]
 description = "A fast, self-contained file server with a web UI, WebDAV, access control, and background tasks"

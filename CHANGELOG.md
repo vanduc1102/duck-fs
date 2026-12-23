@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.20] - 2026-12-23
+
+### Features
+
+- Streamed task updates over SSE for the tasks API and web UI, with polling fallback (#47).
+
+### Changes
+
+- Made the preview lightbox fullscreen on small screens and documented the bucket shortcut (#101).
+- Made the bucket review modal fullscreen with image previews (#105).
+
 ## [1.0.19] - 2026-12-23
 
 ### Features

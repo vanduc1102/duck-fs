@@ -385,6 +385,14 @@ let $emptyFolder;
  */
 let $editor;
 /**
+ * @type {Element}
+ */
+let $editorShell;
+/**
+ * @type {Element}
+ */
+let $editorHighlight;
+/**
  * @type Element
  */
 let $loginBtn;
@@ -464,9 +472,9 @@ let ignoredTaskIds = new Set();
 let taskPollInFlight = false;
 let taskPollTimer = null;
 
-// manage unload event to prevent leaving with uploads in progress
+// manage unload event to prevent leaving with unsaved changes or uploads in progress
 const beforeUnloadHandler = (event) => {
-  if (Uploader.queues.length > 0 || Uploader.runnings > 0) {
+  if (editorDirty || Uploader.queues.length > 0 || Uploader.runnings > 0) {
     event.preventDefault();
     event.returnValue = "";
     return ""; // for some browsers
@@ -507,6 +515,8 @@ async function ready() {
   $uploadersBody = $uploadersTable.querySelector("tbody");
   $emptyFolder = document.querySelector(".empty-folder");
   $editor = document.querySelector(".editor");
+  $editorShell = document.querySelector(".editor-shell");
+  $editorHighlight = document.querySelector(".editor-highlight");
   $loginBtn = document.querySelector(".login-btn");
   $logoutBtn = document.querySelector(".logout-btn");
   $userName = document.querySelector(".user-name");
@@ -525,6 +535,7 @@ async function ready() {
   setupInfoModal();
   setupRenameModal();
   setupBulkRenameModal();
+  setupUnsavedModal();
   setupNavigationButtons();
   setupThemeWatcher();
 
@@ -894,13 +905,15 @@ function setupNavigationButtons() {
   const $back = document.getElementById("navBackBtn");
   const $forward = document.getElementById("navForwardBtn");
   if ($back) {
-    $back.addEventListener("click", () => {
-      if (!$back.disabled) window.history.back();
+    $back.addEventListener("click", async () => {
+      if ($back.disabled || !(await guardEditorLeave())) return;
+      window.history.back();
     });
   }
   if ($forward) {
-    $forward.addEventListener("click", () => {
-      if (!$forward.disabled) window.history.forward();
+    $forward.addEventListener("click", async () => {
+      if ($forward.disabled || !(await guardEditorLeave())) return;
+      window.history.forward();
     });
   }
   window.addEventListener("popstate", syncNavHistoryFromEntry);
@@ -3872,6 +3885,511 @@ function promptNewFile() {
   if (name) createFile(name);
 }
 
+/* ------------------------------------------------------------------------- */
+/* Editor enhancements: line-number gutter, syntax highlighting, dirty guard */
+/* ------------------------------------------------------------------------- */
+
+/** Above this size the editor skips tokenizing and only shows plain text. */
+const EDITOR_HIGHLIGHT_MAX_CHARS = 200000;
+const EDITOR_INDENT = "  ";
+
+/** @type {Record<string, string>} */
+const EDITOR_LANGUAGE_BY_EXTENSION = {
+  ".json": "json",
+  ".jsonc": "json",
+  ".json5": "json",
+  ".yaml": "yaml",
+  ".yml": "yaml",
+  ".toml": "toml",
+  ".rs": "rust",
+  ".js": "javascript",
+  ".mjs": "javascript",
+  ".cjs": "javascript",
+  ".jsx": "javascript",
+  ".ts": "javascript",
+  ".tsx": "javascript",
+  ".mts": "javascript",
+  ".cts": "javascript",
+  ".md": "markdown",
+  ".markdown": "markdown",
+  ".mdown": "markdown",
+  ".mkd": "markdown",
+  ".sh": "shell",
+  ".bash": "shell",
+  ".zsh": "shell",
+  ".ksh": "shell",
+  ".fish": "shell",
+};
+
+let editorLanguage = "";
+let editorOriginalValue = "";
+let editorDirty = false;
+let editorSaving = false;
+let editorHighlightTimer = null;
+let editorInitialized = false;
+let editorBaseTitle = "";
+let unsavedModalResolver = null;
+let unsavedModalPromise = null;
+
+/**
+ * Build a sticky regex rule for the tiny tokenizer.
+ * @param {string} type Token type, or "" for uncoloured text.
+ * @param {string} pattern Regular expression source.
+ * @param {string} [flags] Extra regex flags (g/y are stripped).
+ */
+function tokenRule(type, pattern, flags = "") {
+  const cleanFlags = flags.replace(/[gy]/g, "");
+  return { type, regex: new RegExp(pattern, `${cleanFlags}y`) };
+}
+
+const PLAIN_TOKEN_RULES = [
+  tokenRule("", String.raw`[A-Za-z_$][\w$]*`),
+  tokenRule("", String.raw`[ \t]+`),
+];
+
+/**
+ * Lightweight, dependency-free token rules per language. Each rule is tried in
+ * order at the current offset, so more specific patterns come first.
+ * @type {Record<string, Array<{ type: string, regex: RegExp }>>}
+ */
+const TOKEN_RULES = {
+  json: [
+    tokenRule("comment", String.raw`//[^\n]*|/\*[\s\S]*?\*/`),
+    tokenRule("key", String.raw`"(?:[^"\\\n]|\\.)*"(?=\s*:)`),
+    tokenRule("string", String.raw`"(?:[^"\\\n]|\\.)*"`),
+    tokenRule("number", String.raw`-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?`),
+    tokenRule("keyword", String.raw`\b(?:true|false|null)\b`),
+    tokenRule("punct", String.raw`[{}\[\],:]`),
+  ],
+  yaml: [
+    tokenRule("comment", String.raw`#[^\n]*`),
+    tokenRule("string", String.raw`"(?:[^"\\\n]|\\.)*"|'(?:[^'\n]|'')*'`),
+    tokenRule(
+      "key",
+      String.raw`^[ \t]*(?:-[ \t]+)?[\w.$/-][^#\n:]*?(?=[ \t]*:(?:[ \t]|$))`,
+      "m",
+    ),
+    tokenRule("anchor", String.raw`[&*][\w-]+`),
+    tokenRule("tag", String.raw`!!?[\w:/.-]+`),
+    tokenRule("meta", String.raw`^%[A-Z]+[^\n]*|^---[ \t]*$|^\.\.\.[ \t]*$`, "m"),
+    tokenRule(
+      "keyword",
+      String.raw`\b(?:true|false|null|yes|no|on|off)\b`,
+      "i",
+    ),
+    tokenRule("number", String.raw`-?\b\d[\d_]*(?:\.\d+)?\b`),
+    tokenRule("punct", String.raw`[-:,\[\]{}>|]`),
+  ],
+  toml: [
+    tokenRule("comment", String.raw`#[^\n]*`),
+    tokenRule(
+      "string",
+      String.raw`"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'`,
+    ),
+    tokenRule("section", String.raw`^[ \t]*\[\[?[^\]\n]+\]\]?`, "m"),
+    tokenRule(
+      "key",
+      String.raw`^[ \t]*(?:[\w.-]+|"[^"\n]+")(?:[ \t]*\.[ \t]*(?:[\w.-]+|"[^"\n]+"))*(?=[ \t]*=)`,
+      "m",
+    ),
+    tokenRule("keyword", String.raw`\b(?:true|false)\b`),
+    tokenRule(
+      "number",
+      String.raw`\b\d{4}-\d{2}-\d{2}(?:[Tt ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?\b|\b\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?\d+)?\b`,
+    ),
+    tokenRule("punct", String.raw`[\[\]{}.,=]`),
+  ],
+  rust: [
+    tokenRule("comment", String.raw`//[^\n]*`),
+    tokenRule("comment", String.raw`/\*[\s\S]*?\*/`),
+    tokenRule("string", String.raw`r#*"[\s\S]*?"#*`),
+    tokenRule("string", String.raw`b?"(?:[^"\\\n]|\\.)*"`),
+    tokenRule("string", String.raw`b?'(?:[^'\\\n]|\\.)'`),
+    tokenRule("type", String.raw`'[a-zA-Z_]\w*`),
+    tokenRule("attribute", String.raw`#!?\[[^\]\n]*\]`),
+    tokenRule(
+      "keyword",
+      String.raw`\b(?:as|async|await|break|const|continue|crate|dyn|else|enum|extern|false|fn|for|if|impl|in|let|loop|match|mod|move|mut|pub|ref|return|self|Self|static|struct|super|trait|true|type|unsafe|use|where|while|yield)\b`,
+    ),
+    tokenRule(
+      "type",
+      String.raw`\b(?:bool|char|str|String|u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|i128|isize|f32|f64|Vec|Option|Result|Box|Rc|Arc)\b`,
+    ),
+    tokenRule("macro", String.raw`\b[a-zA-Z_]\w*!`),
+    tokenRule(
+      "number",
+      String.raw`\b\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?(?:[iuf](?:8|16|32|64|128|size))?\b`,
+    ),
+    tokenRule("punct", String.raw`[{}()\[\];:,.<>=+\-*/&|!?@#$~^%]`),
+  ],
+  javascript: [
+    tokenRule("comment", String.raw`//[^\n]*`),
+    tokenRule("comment", String.raw`/\*[\s\S]*?\*/`),
+    tokenRule("string", String.raw`\x60(?:[^\x60\\]|\\.)*\x60`),
+    tokenRule("string", String.raw`"(?:[^"\\\n]|\\.)*"`),
+    tokenRule("string", String.raw`'(?:[^'\\\n]|\\.)*'`),
+    tokenRule(
+      "keyword",
+      String.raw`\b(?:async|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|export|extends|finally|for|from|function|get|if|import|in|instanceof|let|new|of|return|set|static|super|switch|this|throw|try|typeof|var|void|while|with|yield|type|interface|enum|implements|namespace|declare|readonly|private|protected|public|abstract|as|satisfies|keyof|infer|is|asserts|unknown|never|any)\b`,
+    ),
+    tokenRule(
+      "keyword",
+      String.raw`\b(?:true|false|null|undefined|NaN|Infinity)\b`,
+    ),
+    tokenRule("function", String.raw`\b[A-Za-z_$][\w$]*(?=\s*\()`),
+    tokenRule(
+      "number",
+      String.raw`\b(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?n?)\b`,
+    ),
+    tokenRule("punct", String.raw`[{}()\[\];:,.<>=+\-*/%!&|?^~@]`),
+  ],
+  markdown: [
+    tokenRule("comment", String.raw`<!--[\s\S]*?-->`),
+    tokenRule(
+      "code",
+      String.raw`^\x60{3}[^\n]*\n[\s\S]*?^\x60{3}[ \t]*$`,
+      "m",
+    ),
+    tokenRule("heading", String.raw`^#{1,6}[ \t]+[^\n]*`, "m"),
+    tokenRule("quote", String.raw`^[ \t]*>[^\n]*`, "m"),
+    tokenRule("code", String.raw`\x60[^\x60\n]+\x60`),
+    tokenRule("link", String.raw`!?\[[^\]\n]*\]\([^)\n]*\)`),
+    tokenRule("link", String.raw`^[ \t]*\[[^\]\n]+\]:[^\n]*`, "m"),
+    tokenRule("bold", String.raw`\*\*[^*\n]+\*\*|__[^_\n]+__`),
+    tokenRule("italic", String.raw`\*[^*\n]+\*|_[^_\n]+_`),
+    tokenRule("meta", String.raw`^[ \t]*(?:[-*+]|\d+\.)[ \t]+`, "m"),
+    tokenRule("meta", String.raw`^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$`, "m"),
+  ],
+  shell: [
+    tokenRule("comment", String.raw`#[^\n]*`),
+    tokenRule("string", String.raw`\$?"(?:[^"\\]|\\.)*"`),
+    tokenRule("string", String.raw`\$?'(?:[^'\\]|\\.)*'`),
+    tokenRule(
+      "variable",
+      String.raw`\$\{[^}\n]*\}|\$[A-Za-z_]\w*|\$[0-9@#?$!*-]`,
+    ),
+    tokenRule(
+      "keyword",
+      String.raw`\b(?:if|then|else|elif|fi|for|while|until|do|done|case|esac|in|function|select|time|return|exit|break|continue|local|export|readonly|declare|typeset|unset|shift|source|alias|trap|set|eval|exec)\b`,
+    ),
+    tokenRule("function", String.raw`^[ \t]*[A-Za-z_][\w-]*(?=[ \t]*\(\))`, "m"),
+    tokenRule("number", String.raw`\b\d+\b`),
+    tokenRule("punct", String.raw`[{}()\[\];|&<>!=+\-*/%^~]`),
+  ],
+};
+
+/**
+ * @param {string} filename
+ * @returns {string} Language id understood by {@link TOKEN_RULES}, or "".
+ */
+function editorLanguageFor(filename) {
+  return EDITOR_LANGUAGE_BY_EXTENSION[extName(filename).toLowerCase()] || "";
+}
+
+/**
+ * Split text into typed tokens. Unmatched text is returned as plain tokens.
+ * @param {string} code
+ * @param {string} language
+ * @returns {Array<{ type: string, text: string }>}
+ */
+function tokenizeCode(code, language) {
+  const languageRules = TOKEN_RULES[language];
+  if (!languageRules) return [{ type: "", text: code }];
+  const rules = languageRules.concat(PLAIN_TOKEN_RULES);
+  /** @type {Array<{ type: string, text: string }>} */
+  const tokens = [];
+  let pos = 0;
+  let plainStart = 0;
+  while (pos < code.length) {
+    let matchedRule = null;
+    let matchedText = "";
+    for (const rule of rules) {
+      rule.regex.lastIndex = pos;
+      const match = rule.regex.exec(code);
+      if (match && match[0].length > 0) {
+        matchedRule = rule;
+        matchedText = match[0];
+        break;
+      }
+    }
+    if (!matchedRule) {
+      pos++;
+      continue;
+    }
+    if (pos > plainStart) {
+      tokens.push({ type: "", text: code.slice(plainStart, pos) });
+    }
+    tokens.push({ type: matchedRule.type, text: matchedText });
+    pos += matchedText.length;
+    plainStart = pos;
+  }
+  if (plainStart < code.length) {
+    tokens.push({ type: "", text: code.slice(plainStart) });
+  }
+  return tokens;
+}
+
+/**
+ * Turn tokens into one HTML fragment per logical line so the gutter can use
+ * CSS counters (and stay aligned when a line wraps).
+ * @param {Array<{ type: string, text: string }>} tokens
+ * @returns {string[]}
+ */
+function renderTokenLines(tokens) {
+  /** @type {string[]} */
+  const lines = [];
+  let parts = [];
+  for (const token of tokens) {
+    const pieces = token.text.split("\n");
+    for (let i = 0; i < pieces.length; i++) {
+      if (i > 0) {
+        lines.push(parts.join(""));
+        parts = [];
+      }
+      if (!pieces[i]) continue;
+      const html = escapeHtml(pieces[i]);
+      parts.push(
+        token.type ? `<span class="tok-${token.type}">${html}</span>` : html,
+      );
+    }
+  }
+  lines.push(parts.join(""));
+  return lines;
+}
+
+function renderEditorHighlight() {
+  if (!$editor || !$editorHighlight) return;
+  const value = $editor.value;
+  let lines;
+  if (editorLanguage && value.length <= EDITOR_HIGHLIGHT_MAX_CHARS) {
+    lines = renderTokenLines(tokenizeCode(value, editorLanguage));
+  } else {
+    lines = value.split("\n").map((line) => escapeHtml(line));
+  }
+  $editorHighlight.innerHTML = lines
+    .map((line) => `<span class="ln">${line || "&#8203;"}</span>`)
+    .join("");
+  const digits = Math.max(2, String(lines.length).length);
+  $editorShell?.style.setProperty("--gutter-digits", String(digits));
+  syncEditorScroll();
+}
+
+function scheduleEditorHighlight() {
+  if (editorHighlightTimer !== null) window.clearTimeout(editorHighlightTimer);
+  editorHighlightTimer = window.setTimeout(() => {
+    editorHighlightTimer = null;
+    window.requestAnimationFrame(renderEditorHighlight);
+  }, 120);
+}
+
+function syncEditorScroll() {
+  if (!$editor || !$editorHighlight) return;
+  $editorHighlight.scrollTop = $editor.scrollTop;
+  $editorHighlight.scrollLeft = $editor.scrollLeft;
+}
+
+function updateEditorDirtyState() {
+  editorDirty = !!$editor && $editor.value !== editorOriginalValue;
+  document
+    .querySelector(".save-btn")
+    ?.classList.toggle("editor-dirty", editorDirty);
+  if (editorBaseTitle) {
+    document.title = editorDirty ? `● ${editorBaseTitle}` : editorBaseTitle;
+  }
+}
+
+function editorCanSave() {
+  return (
+    !!DATA &&
+    DATA.kind === "Edit" &&
+    !!DATA.editable &&
+    !!DATA.allow_upload &&
+    !!$editor &&
+    !$editor.readOnly
+  );
+}
+
+function setupEditorEnhancements() {
+  if (editorInitialized || !$editor) return;
+  editorInitialized = true;
+  $editor.addEventListener("input", () => {
+    updateEditorDirtyState();
+    scheduleEditorHighlight();
+  });
+  $editor.addEventListener("scroll", syncEditorScroll, { passive: true });
+  $editor.addEventListener("keydown", handleEditorKeydown);
+  window.addEventListener("resize", scheduleEditorHighlight);
+}
+
+function handleEditorKeydown(event) {
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    event.key.toLowerCase() === "s"
+  ) {
+    event.preventDefault();
+    if (editorCanSave()) saveChange();
+    return;
+  }
+  if ($editor.readOnly) return;
+  if (event.key === "Tab") {
+    event.preventDefault();
+    handleEditorTab(event.shiftKey);
+    return;
+  }
+  if (
+    event.key === "Enter" &&
+    !event.shiftKey &&
+    !event.ctrlKey &&
+    !event.metaKey
+  ) {
+    handleEditorEnter(event);
+  }
+}
+
+/**
+ * Insert text while keeping the native undo stack when possible.
+ * @param {string} text
+ */
+function insertEditorText(text) {
+  $editor.focus();
+  let inserted = false;
+  try {
+    inserted = document.execCommand("insertText", false, text);
+  } catch {
+    inserted = false;
+  }
+  if (inserted) return;
+  const start = $editor.selectionStart;
+  const end = $editor.selectionEnd;
+  $editor.setRangeText(text, start, end, "end");
+  $editor.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/**
+ * Tab indents the selected lines (or inserts indentation at the caret);
+ * Shift+Tab removes one indentation level.
+ * @param {boolean} dedent
+ */
+function handleEditorTab(dedent) {
+  const value = $editor.value;
+  const start = $editor.selectionStart;
+  const end = $editor.selectionEnd;
+  const selected = value.slice(start, end);
+  if (selected.includes("\n")) {
+    const blockStart = value.lastIndexOf("\n", start - 1) + 1;
+    const nextBreak = value.indexOf("\n", end);
+    const blockEnd = nextBreak === -1 ? value.length : nextBreak;
+    const changed = value
+      .slice(blockStart, blockEnd)
+      .split("\n")
+      .map((line) => {
+        if (!dedent) return EDITOR_INDENT + line;
+        const match = line.match(/^(?:\t| {1,2})/);
+        return match ? line.slice(match[0].length) : line;
+      });
+    $editor.setRangeText(changed.join("\n"), blockStart, blockEnd, "select");
+    $editor.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  if (!dedent) {
+    insertEditorText(EDITOR_INDENT);
+    return;
+  }
+  const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+  const match = value.slice(lineStart).match(/^(?:\t| {1,2})/);
+  if (!match) return;
+  const removeEnd = lineStart + match[0].length;
+  const caret = Math.max(lineStart, start - match[0].length);
+  $editor.setRangeText("", lineStart, removeEnd, "end");
+  $editor.selectionStart = caret;
+  $editor.selectionEnd = caret;
+  $editor.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/**
+ * Enter keeps the current indentation and adds one level after an opening
+ * bracket.
+ * @param {KeyboardEvent} event
+ */
+function handleEditorEnter(event) {
+  if ($editor.selectionStart !== $editor.selectionEnd) return;
+  const value = $editor.value;
+  const caret = $editor.selectionStart;
+  const lineStart = value.lastIndexOf("\n", caret - 1) + 1;
+  const line = value.slice(lineStart, caret);
+  const indent = (line.match(/^[ \t]*/) || [""])[0];
+  const extra = /[{\[(]$/.test(line.trimEnd()) ? EDITOR_INDENT : "";
+  event.preventDefault();
+  insertEditorText(`\n${indent}${extra}`);
+}
+
+function setupUnsavedModal() {
+  const modalEl = document.getElementById("unsavedModal");
+  if (!modalEl) return;
+  document
+    .getElementById("unsavedDiscardBtn")
+    ?.addEventListener("click", () => finishUnsavedModal("discard"));
+  document
+    .getElementById("unsavedSaveBtn")
+    ?.addEventListener("click", () => finishUnsavedModal("save"));
+  modalEl.addEventListener("hidden.bs.modal", () =>
+    finishUnsavedModal("cancel", true),
+  );
+}
+
+/**
+ * Ask what to do with unsaved editor changes.
+ * @returns {Promise<"save" | "discard" | "cancel">}
+ */
+function confirmUnsavedChanges() {
+  if (!editorDirty) return Promise.resolve("discard");
+  if (unsavedModalPromise) return unsavedModalPromise;
+  const modalEl = document.getElementById("unsavedModal");
+  if (!modalEl || !window.bootstrap?.Modal) {
+    return Promise.resolve(
+      window.confirm("Discard unsaved changes?") ? "discard" : "cancel",
+    );
+  }
+  const textEl = document.getElementById("unsavedModalText");
+  if (textEl) {
+    textEl.textContent = `"${baseName(baseUrl())}" has changes that have not been saved yet. What do you want to do?`;
+  }
+  unsavedModalPromise = new Promise((resolve) => {
+    unsavedModalResolver = resolve;
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  });
+  return unsavedModalPromise;
+}
+
+function finishUnsavedModal(action, fromHide = false) {
+  const resolve = unsavedModalResolver;
+  if (!resolve) return;
+  unsavedModalResolver = null;
+  unsavedModalPromise = null;
+  if (!fromHide) {
+    const modalEl = document.getElementById("unsavedModal");
+    const instance = modalEl && window.bootstrap?.Modal?.getInstance(modalEl);
+    instance?.hide();
+  }
+  resolve(action);
+}
+
+/**
+ * Resolve pending editor changes before leaving the editor page.
+ * @returns {Promise<boolean>} true when navigation may continue.
+ */
+async function guardEditorLeave() {
+  if (!editorDirty) return true;
+  const action = await confirmUnsavedChanges();
+  if (action === "cancel") return false;
+  if (action === "save") return saveChange({ silent: true });
+  $editor.value = editorOriginalValue;
+  updateEditorDirtyState();
+  renderEditorHighlight();
+  return true;
+}
+
 async function setupEditorPage() {
   const url = baseUrl();
 
@@ -3917,7 +4435,7 @@ async function setupEditorPage() {
       $saveBtn.addEventListener("click", saveChange);
     }
   } else if (DATA.kind == "View") {
-    $editor.readonly = true;
+    $editor.readOnly = true;
   }
 
   if (!DATA.editable) {
@@ -3937,8 +4455,9 @@ async function setupEditorPage() {
     return;
   }
 
-  $editor.classList.remove("hidden");
-  $editor.readonly = DATA.kind == "View" || !DATA.allow_upload;
+  $editorShell.classList.remove("hidden");
+  $editor.readOnly = DATA.kind == "View" || !DATA.allow_upload;
+  editorBaseTitle = document.title;
   try {
     const res = await fetch(baseUrl());
     await assertResOK(res);
@@ -3954,6 +4473,11 @@ async function setupEditorPage() {
   } catch (err) {
     alert(`Failed to get file, ${err.message}`);
   }
+  editorLanguage = editorLanguageFor(baseName(url));
+  editorOriginalValue = $editor.value;
+  setupEditorEnhancements();
+  renderEditorHighlight();
+  updateEditorDirtyState();
 }
 
 /**
@@ -5518,7 +6042,8 @@ function reportTaskError(action, source, destination, err) {
 /**
  * Close the editor view and return to the file's folder.
  */
-function closeEditorView() {
+async function closeEditorView() {
+  if (!(await guardEditorLeave())) return;
   const url = baseUrl();
   const withoutTrailingSlash = url.endsWith("/") ? url.slice(0, -1) : url;
   const slash = withoutTrailingSlash.lastIndexOf("/");
@@ -5535,16 +6060,30 @@ function closeEditorView() {
 
 /**
  * Save editor change
+ * @param {{ silent?: boolean }} [options]
+ * @returns {Promise<boolean>} whether the file was saved.
  */
-async function saveChange() {
+async function saveChange(options = {}) {
+  if (!editorCanSave() || editorSaving) return false;
+  editorSaving = true;
+  const $saveBtn = document.querySelector(".save-btn");
+  $saveBtn?.classList.add("editor-saving");
   try {
-    await fetch(baseUrl(), {
+    const res = await fetch(baseUrl(), {
       method: "PUT",
       body: $editor.value,
     });
-    location.reload();
+    await assertResOK(res);
+    editorOriginalValue = $editor.value;
+    updateEditorDirtyState();
+    if (!options.silent) showToast("File saved", "success");
+    return true;
   } catch (err) {
     alert(`Failed to save file, ${err.message}`);
+    return false;
+  } finally {
+    editorSaving = false;
+    $saveBtn?.classList.remove("editor-saving");
   }
 }
 

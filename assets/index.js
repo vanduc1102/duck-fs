@@ -489,6 +489,14 @@ try {
 }
 if (!Array.isArray(bucketItems)) bucketItems = [];
 
+let bucketViewMode = "list";
+try {
+  bucketViewMode = localStorage.getItem("duck-fs-bucket-view") || "list";
+} catch {
+  bucketViewMode = "list";
+}
+if (bucketViewMode !== "grid") bucketViewMode = "list";
+
 /** @type {TrashEntry[]} */
 let trashEntries = [];
 
@@ -2552,6 +2560,9 @@ function handleKeyboardShortcut(event) {
       return handleRenameShortcut(event);
     case "Enter":
       return handleOpenShortcut(event);
+    case "b":
+    case "B":
+      return handleBucketAddShortcut(event);
     case "Escape":
       return handleEscapeShortcut(event);
     case "ArrowDown":
@@ -6919,8 +6930,20 @@ function setupBucketUI() {
   updateBucketBadge();
   $btn.addEventListener("click", () => {
     renderBucketList();
+    updateBucketViewButtons();
     window.bootstrap?.Modal?.getOrCreateInstance($modal).show();
   });
+  document.querySelectorAll(".bucket-view-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      bucketViewMode = btn.dataset.view === "grid" ? "grid" : "list";
+      try {
+        localStorage.setItem("duck-fs-bucket-view", bucketViewMode);
+      } catch {}
+      updateBucketViewButtons();
+      renderBucketList();
+    });
+  });
+  updateBucketViewButtons();
   document.getElementById("bucketClearBtn")?.addEventListener("click", () => {
     bucketItems = [];
     bucketSave();
@@ -6980,27 +7003,54 @@ function removeFromBucket(path) {
   renderBucketList();
 }
 
+function updateBucketViewButtons() {
+  document.querySelectorAll(".bucket-view-btn").forEach((btn) => {
+    const active = btn.dataset.view === bucketViewMode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
 function renderBucketList() {
   const $list = document.getElementById("bucketList");
   const $empty = document.getElementById("bucketEmpty");
   if (!$list) return;
   if (bucketItems.length === 0) {
     $list.innerHTML = "";
+    $list.className = "list-group";
     if ($empty) $empty.classList.remove("hidden");
     return;
   }
   if ($empty) $empty.classList.add("hidden");
-  $list.innerHTML = bucketItems
-    .map(
-      (path, idx) => `
-    <li class="list-group-item d-flex align-items-center justify-content-between gap-2">
-      <span class="text-truncate" title="${escapeHtml(path)}">${escapeHtml(path)}</span>
-      <button type="button" class="btn btn-sm btn-outline-danger bucket-remove-btn" data-index="${idx}" aria-label="Remove">
-        ×
-      </button>
-    </li>`,
-    )
-    .join("");
+  const removeBtn = (idx) =>
+    `<button type="button" class="btn btn-sm btn-outline-danger bucket-remove-btn" data-index="${idx}" aria-label="Remove">×</button>`;
+  if (bucketViewMode === "grid") {
+    $list.className = "row g-2 list-unstyled mb-0";
+    $list.innerHTML = bucketItems
+      .map(
+        (path, idx) => `
+      <div class="col-6 col-md-4">
+        <div class="card h-100">
+          <div class="card-body p-2 d-flex flex-column gap-2">
+            <div class="small text-truncate" title="${escapeHtml(path)}">${escapeHtml(path)}</div>
+            ${removeBtn(idx)}
+          </div>
+        </div>
+      </div>`,
+      )
+      .join("");
+  } else {
+    $list.className = "list-group";
+    $list.innerHTML = bucketItems
+      .map(
+        (path, idx) => `
+      <li class="list-group-item d-flex align-items-center justify-content-between gap-2">
+        <span class="text-truncate" title="${escapeHtml(path)}">${escapeHtml(path)}</span>
+        ${removeBtn(idx)}
+      </li>`,
+      )
+      .join("");
+  }
   $list.querySelectorAll(".bucket-remove-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const index = Number(btn.dataset.index);
@@ -7105,6 +7155,23 @@ async function bucketCopyToNewFolder() {
   bucketSave();
   updateBucketBadge();
   renderBucketList();
+}
+
+function handleBucketAddShortcut(event) {
+  if (!DATA || DATA.kind !== "Index") return;
+  if (selectionMode && selectedIndexes.size > 0) {
+    const sources = selectedRootPaths();
+    if (sources.length === 0) return;
+    event.preventDefault();
+    addToBucket(sources);
+    return;
+  }
+  const index = focusedPathIndex();
+  if (index == null) return;
+  const file = DATA.paths && DATA.paths[index];
+  if (!file) return;
+  event.preventDefault();
+  addToBucket([joinRootPath(DATA.href, file.name)]);
 }
 
 function showToast(message, variant = "primary") {

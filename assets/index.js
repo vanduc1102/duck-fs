@@ -524,6 +524,9 @@ async function ready() {
   $pathsGrid = document.querySelector(".paths-grid");
   $uploadersTable = document.querySelector(".uploaders-table");
   $uploadersBody = $uploadersTable.querySelector("tbody");
+  document.querySelector(".uploaders-close")?.addEventListener("click", () => {
+    $uploadersTable.classList.add("hidden");
+  });
   $emptyFolder = document.querySelector(".empty-folder");
   $editor = document.querySelector(".editor");
   $editorShell = document.querySelector(".editor-shell");

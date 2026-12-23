@@ -929,6 +929,35 @@ tr.path-drop-target {
   font-weight: 700;
 }
 
+/* Pagination and windowed rendering */
+.paths-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0 0.25rem;
+}
+
+.paths-pagination-status {
+  font-variant-numeric: tabular-nums;
+}
+
+.virtual-spacer {
+  pointer-events: none;
+}
+
+.paths-table.virtualized .cell-name a {
+  display: block;
+  overflow: hidden;
+  max-width: 48rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paths-grid.virtualized .path-card {
+  height: 100%;
+}
+
 /* Action buttons */
 .action-btn {
   display: inline-flex;

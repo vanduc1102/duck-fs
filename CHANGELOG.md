@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.18] - 2026-12-23
+
+### Changes
+
+- Added a close button to the uploader list (#78).
+
 ## [1.0.17] - 2026-12-23
 
 ### Features

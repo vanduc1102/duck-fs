@@ -26,19 +26,29 @@ and a single binary you can run almost anywhere.
 
 - **Web UI** — list and grid views, light/dark themes, responsive layout,
   multi-select, context menus, rename (including regex bulk rename), text
-  editor/viewer, item information modal, paste conflict policies, background
-  task panel, temporary-file cleanup, and an About dialog with one-click
-  self-upgrade.
+  editor/viewer with syntax highlighting, item information modal, paste
+  conflict policies, background task panel, temporary-file cleanup, an About
+  dialog with one-click self-upgrade, in-listing preview lightbox, Explorer-style
+  keyboard shortcuts, drag-and-drop move, an opt-in trash panel, and a
+  selection bucket with review modal.
 - **File serving** — static files, directory listings, `index.html` / SPA
   fallbacks, byte ranges, resumable downloads, ETags and conditional requests,
-  SHA-256 hashes, and folder downloads as zip archives.
+  SHA-256 hashes, and folder downloads as zip, tar, and tar.gz archives, with
+  gzip/Brotli compression for text responses.
 - **Upload and manage** — drag-and-drop uploads, resumable uploads (`PUT` /
-  `PATCH`), search, create, edit, copy, move, and delete.
+  `PATCH`), search with substring/glob/regex modes, result limits, and
+  cancellation, create, edit, copy, move, delete, and an opt-in trash with
+  restore and purge.
 - **Access control** — per-path read-only/read-write rules, Basic and Digest
   authentication, SHA-512 hashed passwords, symlink-aware authorization, and
   expiring read-only share links.
 - **WebDAV** — `OPTIONS`, `PROPFIND`, `PROPPATCH`, `MKCOL`, `COPY`, `MOVE`,
-  `LOCK` / `UNLOCK` compatibility, `PUT`, and `DELETE`.
+  `LOCK` / `UNLOCK` with lock enforcement, `PUT`, and `DELETE`.
+- **Background tasks** — copy and move tasks with progress, cancellation,
+  conflict policies, optional `rsync`, and Server-Sent Events updates.
+- **Observability and operations** — Prometheus metrics endpoint, graceful
+  shutdown, connection and upload limits, SIGHUP configuration reload, and
+  self-update.
 - **Deployment** — Linux, macOS, and Windows binaries, TLS/HTTPS, Unix sockets,
   path prefixes, CORS, configurable HTTP logs, YAML config files, environment
   variables, and shell completions.

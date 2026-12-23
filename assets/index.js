@@ -26,7 +26,6 @@
  * @property {boolean} dir_exists
  * @property {string} editable
  * @property {{query: string, mode: "substr"|"glob"|"regex", limit: number, truncated: boolean}} [search]
- * @property {{offset: number, limit: number|null, total: number, next: number|null}} [page]
  */
 
 /**
@@ -2967,7 +2966,7 @@ async function setupIndexPage() {
   setupViewToggle();
   setupPaste();
   renderPathsTableHead();
-  setupPathViews();
+  renderPathsTableBody();
   setupSelectionMode();
   setupPathDragAndDrop();
   setupContextMenu();
@@ -2988,13 +2987,11 @@ function setupViewToggle() {
   $listBtn.addEventListener("click", () => {
     viewMode = "list";
     saveViewMode(viewMode);
-    resetPathMetrics();
     updatePathsVisibility();
   });
   $gridBtn.addEventListener("click", () => {
     viewMode = "grid";
     saveViewMode(viewMode);
-    resetPathMetrics();
     updatePathsVisibility();
   });
 }
@@ -3055,86 +3052,27 @@ function renderPathsTableHead() {
 }
 
 /**
- * Entries above this count are rendered through a window so only the visible
- * rows exist in the DOM.
- */
-const VIRTUAL_THRESHOLD = 300;
-const VIRTUAL_OVERSCAN_ROWS = 8;
-const DEFAULT_PAGE_SIZE = 200;
-
-const pathView = {
-  /** @type {number[]} indexes into DATA.paths, skipping deleted entries */
-  items: [],
-  showMove: false,
-  showCopy: false,
-  showDelete: false,
-  table: { start: -1, end: -1, rowHeight: 0, measured: false },
-  grid: { start: -1, end: -1, rowHeight: 0, columns: 0, measured: false },
-  scheduled: false,
-};
-
-/**
- * @type {{ inFlight: boolean, error: string, $pagination: Element, $loadMore: Element, $status: Element, observer: IntersectionObserver | null } | null}
- */
-let pathPager = null;
-
-/**
- * Set up path rendering, windowed scrolling and loading of further pages.
- */
-function setupPathViews() {
-  renderPathsTableBody();
-  window.addEventListener("scroll", schedulePathRender, { passive: true });
-  window.addEventListener("resize", handlePathResize);
-  setupPathPagination();
-}
-
-function handlePathResize() {
-  resetPathMetrics();
-  renderActivePathView(true);
-}
-
-function resetPathMetrics() {
-  pathView.table.measured = false;
-  pathView.table.rowHeight = 0;
-  pathView.grid.measured = false;
-  pathView.grid.rowHeight = 0;
-  pathView.grid.columns = 0;
-}
-
-function schedulePathRender() {
-  if (pathView.scheduled) return;
-  pathView.scheduled = true;
-  requestAnimationFrame(() => {
-    pathView.scheduled = false;
-    renderActivePathView(false);
-  });
-}
-
-function refreshPathItems() {
-  const paths = (DATA && DATA.paths) || [];
-  const items = [];
-  for (let i = 0; i < paths.length; i++) {
-    if (paths[i]) items.push(i);
-  }
-  pathView.items = items;
-}
-
-/**
- * Render the paths into the table and grid, refreshing the page state.
+ * Render path table tbody and grid
  */
 function renderPathsTableBody() {
-  refreshPathItems();
-  const paths = (DATA && DATA.paths) || [];
-  // Show an action column when it is available for the current directory or
-  // at least one entry. Rows without permission render the action disabled.
-  pathView.showCopy = !!DATA.allow_upload || paths.some((p) => p?.allow_upload);
-  pathView.showMove =
-    (!!DATA.allow_upload && !!DATA.allow_delete) ||
-    paths.some((p) => p?.allow_upload && p?.allow_delete);
-  pathView.showDelete = !!DATA.allow_delete || paths.some((p) => p?.allow_delete);
-  pathView.table.start = -1;
-  pathView.grid.start = -1;
-  updatePathsVisibility();
+  if (DATA.paths && DATA.paths.length > 0) {
+    const len = DATA.paths.length;
+    // Show an action column when it is available for the current directory or
+    // at least one entry. Rows without permission render the action disabled.
+    const showCopy =
+      DATA.allow_upload || DATA.paths.some((p) => p?.allow_upload);
+    const showMove =
+      (DATA.allow_upload && DATA.allow_delete) ||
+      DATA.paths.some((p) => p?.allow_upload && p?.allow_delete);
+    const showDelete =
+      DATA.allow_delete || DATA.paths.some((p) => p?.allow_delete);
+    for (let i = 0; i < len; i++) {
+      addPath(DATA.paths[i], i, showMove, showCopy, showDelete);
+    }
+    updatePathsVisibility();
+  } else {
+    updatePathsVisibility();
+  }
 }
 
 function updatePathsVisibility() {
@@ -3144,12 +3082,10 @@ function updatePathsVisibility() {
     $listBtn.classList.toggle("active", viewMode === "list");
     $gridBtn.classList.toggle("active", viewMode === "grid");
   }
-  refreshPathItems();
-  if (pathView.items.length === 0) {
+  const hasPaths = DATA.paths && DATA.paths.some((p) => !!p);
+  if (!hasPaths) {
     $pathsTable.classList.add("hidden");
     $pathsGrid.classList.add("hidden");
-    $pathsTableBody.innerHTML = "";
-    $pathsGrid.innerHTML = "";
     $emptyFolder.textContent = DIR_EMPTY_NOTE;
     $emptyFolder.classList.remove("hidden");
     return;
@@ -3161,280 +3097,6 @@ function updatePathsVisibility() {
   } else {
     $pathsGrid.classList.add("hidden");
     $pathsTable.classList.remove("hidden");
-  }
-  renderActivePathView(true);
-}
-
-/**
- * Render the visible window of the active view.
- * @param {boolean} force
- */
-function renderActivePathView(force = false) {
-  if (!DATA || !DATA.paths) return;
-  if (viewMode === "grid") {
-    renderGridWindow(force);
-  } else {
-    renderTableWindow(force);
-  }
-  syncSelectionDom();
-}
-
-function tableSpacer(height) {
-  return `<tr class="virtual-spacer" aria-hidden="true"><td colspan="6" style="height:${Math.max(0, Math.round(height))}px;padding:0;border:0"></td></tr>`;
-}
-
-function renderTableWindow(force = false) {
-  const total = pathView.items.length;
-  const state = pathView.table;
-  const virtualized = total > VIRTUAL_THRESHOLD;
-  $pathsTable.classList.toggle("virtualized", virtualized);
-  if (total === 0) {
-    $pathsTableBody.innerHTML = "";
-    state.start = 0;
-    state.end = 0;
-    return;
-  }
-  if (!virtualized) {
-    if (!force && state.start === 0 && state.end === total) return;
-    $pathsTableBody.innerHTML = pathView.items
-      .map((index) => pathRowHtml(DATA.paths[index], index))
-      .join("");
-    state.start = 0;
-    state.end = total;
-    return;
-  }
-  const rowHeight = state.rowHeight || 49;
-  const bodyTop = $pathsTableBody.getBoundingClientRect().top + window.scrollY;
-  const viewTop = window.scrollY;
-  const viewBottom = viewTop + window.innerHeight;
-  const overscan = VIRTUAL_OVERSCAN_ROWS * rowHeight;
-  let first = Math.floor((viewTop - overscan - bodyTop) / rowHeight);
-  let last = Math.ceil((viewBottom + overscan - bodyTop) / rowHeight);
-  first = Math.max(0, Math.min(total, first));
-  last = Math.max(first, Math.min(total, last));
-  if (last - first < 1) last = Math.min(total, first + 1);
-  if (!force && first >= state.start && last <= state.end) return;
-  const parts = [];
-  if (first > 0) parts.push(tableSpacer(first * rowHeight));
-  for (let i = first; i < last; i++) {
-    const index = pathView.items[i];
-    parts.push(pathRowHtml(DATA.paths[index], index));
-  }
-  if (last < total) parts.push(tableSpacer((total - last) * rowHeight));
-  $pathsTableBody.innerHTML = parts.join("");
-  state.start = first;
-  state.end = last;
-  if (!state.measured) {
-    const row = $pathsTableBody.querySelector("tr[data-path-index]");
-    const measured = row ? row.offsetHeight : 0;
-    state.measured = true;
-    if (measured > 0) {
-      state.rowHeight = measured;
-      if (Math.abs(measured - rowHeight) > 1) {
-        renderTableWindow(true);
-      }
-    }
-  }
-}
-
-function gridSpacer(height) {
-  return `<div class="virtual-spacer" aria-hidden="true" style="grid-column:1/-1;height:${Math.max(0, Math.round(height))}px"></div>`;
-}
-
-function gridColumnCount() {
-  const style = getComputedStyle($pathsGrid);
-  const value = style.gridTemplateColumns || "";
-  const tracks = value.split(/\s+/).filter((v) => v && v !== "none");
-  if (tracks.length && tracks.every((v) => /^-?\d*\.?\d+px$/.test(v))) {
-    return tracks.length;
-  }
-  // Fall back to the auto-fill formula from the CSS: minmax(150px, 1fr).
-  const gap = parseFloat(style.columnGap) || 0;
-  const width = $pathsGrid.clientWidth;
-  return Math.max(1, Math.floor((width + gap) / (150 + gap)));
-}
-
-function renderGridWindow(force = false) {
-  const total = pathView.items.length;
-  const state = pathView.grid;
-  const virtualized = total > VIRTUAL_THRESHOLD;
-  $pathsGrid.classList.toggle("virtualized", virtualized);
-  if (total === 0) {
-    $pathsGrid.innerHTML = "";
-    state.start = 0;
-    state.end = 0;
-    return;
-  }
-  if (!virtualized) {
-    $pathsGrid.style.gridAutoRows = "";
-    if (!force && state.start === 0 && state.end === total) return;
-    $pathsGrid.innerHTML = pathView.items
-      .map((index) => pathCardHtml(DATA.paths[index], index))
-      .join("");
-    state.start = 0;
-    state.end = total;
-    return;
-  }
-  const style = getComputedStyle($pathsGrid);
-  const columns = gridColumnCount();
-  const gap = parseFloat(style.rowGap) || 0;
-  if (!state.measured) $pathsGrid.style.gridAutoRows = "";
-  const totalRows = Math.ceil(total / columns);
-  const pitch = state.rowHeight || 190;
-  const gridTop = $pathsGrid.getBoundingClientRect().top + window.scrollY;
-  const viewTop = window.scrollY;
-  const viewBottom = viewTop + window.innerHeight;
-  const overscan = VIRTUAL_OVERSCAN_ROWS * pitch;
-  let firstRow = Math.floor((viewTop - overscan - gridTop) / pitch);
-  let lastRow = Math.ceil((viewBottom + overscan - gridTop) / pitch);
-  firstRow = Math.max(0, Math.min(totalRows, firstRow));
-  lastRow = Math.max(firstRow, Math.min(totalRows, lastRow));
-  if (lastRow - firstRow < 1) lastRow = Math.min(totalRows, firstRow + 1);
-  const first = firstRow * columns;
-  const last = Math.min(total, lastRow * columns);
-  if (
-    !force &&
-    first >= state.start &&
-    last <= state.end &&
-    columns === state.columns
-  )
-    return;
-  const parts = [];
-  if (firstRow > 0) parts.push(gridSpacer(firstRow * pitch - gap));
-  for (let i = first; i < last; i++) {
-    const index = pathView.items[i];
-    parts.push(pathCardHtml(DATA.paths[index], index));
-  }
-  const remainingRows = totalRows - Math.ceil(last / columns);
-  if (remainingRows > 0) parts.push(gridSpacer(remainingRows * pitch - gap));
-  $pathsGrid.innerHTML = parts.join("");
-  state.start = first;
-  state.end = last;
-  state.columns = columns;
-  if (!state.measured) {
-    const cards = [...$pathsGrid.querySelectorAll(".path-card")];
-    if (cards.length) {
-      const minTop = Math.min(...cards.map((card) => card.offsetTop));
-      const firstRowCards = cards.filter((card) => card.offsetTop === minTop);
-      const cardHeight = Math.max(
-        ...firstRowCards.map((card) => card.offsetHeight),
-      );
-      state.measured = true;
-      if (cardHeight > 0) {
-        $pathsGrid.style.gridAutoRows = `${cardHeight}px`;
-        const measuredPitch = cardHeight + gap;
-        state.rowHeight = measuredPitch;
-        if (Math.abs(measuredPitch - pitch) > 1) {
-          renderGridWindow(true);
-        }
-      }
-    }
-  }
-}
-
-function setupPathPagination() {
-  const $pagination = document.getElementById("pathsPagination");
-  const $loadMore = document.getElementById("loadMoreBtn");
-  const $status = document.getElementById("loadMoreStatus");
-  if (!$pagination || !$loadMore || !$status) return;
-  pathPager = {
-    inFlight: false,
-    error: "",
-    $pagination,
-    $loadMore,
-    $status,
-    observer: null,
-  };
-  $loadMore.addEventListener("click", () => {
-    pathPager.error = "";
-    loadMorePaths();
-  });
-  if (typeof IntersectionObserver !== "undefined") {
-    pathPager.observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !pathPager.error) {
-          loadMorePaths();
-        }
-      },
-      { rootMargin: "300px 0px" },
-    );
-    pathPager.observer.observe($pagination);
-  }
-  updatePathPager();
-}
-
-function hasMorePaths() {
-  return !!(
-    DATA &&
-    DATA.page &&
-    DATA.page.next !== null &&
-    DATA.page.next !== undefined
-  );
-}
-
-function updatePathPager() {
-  if (!pathPager) return;
-  const more = hasMorePaths();
-  pathPager.$pagination.classList.toggle("hidden", !more);
-  pathPager.$loadMore.disabled = pathPager.inFlight;
-  pathPager.$loadMore.textContent = pathPager.inFlight ? "Loading…" : "Load more";
-  if (!more) {
-    pathPager.$status.textContent = "";
-    if (pathPager.observer) pathPager.observer.disconnect();
-    return;
-  }
-  if (pathPager.inFlight) {
-    pathPager.$status.textContent = "Loading…";
-  } else if (pathPager.error) {
-    pathPager.$status.textContent = pathPager.error;
-  } else {
-    const loaded = (DATA.paths || []).filter(Boolean).length;
-    pathPager.$status.textContent = `${loaded} of ${DATA.page.total}`;
-  }
-}
-
-/**
- * Fetch the next page through `?json` and append it to DATA.paths.
- */
-async function loadMorePaths() {
-  if (!pathPager || pathPager.inFlight || !hasMorePaths()) return;
-  const limit = DATA.page.limit || DEFAULT_PAGE_SIZE;
-  const offset = DATA.page.next;
-  pathPager.inFlight = true;
-  pathPager.error = "";
-  updatePathPager();
-  try {
-    const base = baseUrl();
-    const url = new URL(base.endsWith("/") ? base : `${base}/`, location.href);
-    url.searchParams.set("json", "");
-    for (const key of ["q", "sort", "order", "token"]) {
-      if (PARAMS[key]) url.searchParams.set(key, PARAMS[key]);
-    }
-    url.searchParams.set("limit", String(limit));
-    url.searchParams.set("offset", String(offset));
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
-    const data = await res.json();
-    if (!Array.isArray(data.paths)) throw new Error("Invalid listing response");
-    DATA.paths = (DATA.paths || []).concat(data.paths);
-    DATA.page = data.page || { ...DATA.page, next: null };
-    renderPathsTableBody();
-    updateSelectionUI();
-  } catch (err) {
-    pathPager.error = `Failed to load more: ${err.message}`;
-  } finally {
-    pathPager.inFlight = false;
-    updatePathPager();
-    maybeAutoLoadMore();
-  }
-}
-
-function maybeAutoLoadMore() {
-  if (!pathPager || pathPager.error || pathPager.inFlight || !hasMorePaths())
-    return;
-  const rect = pathPager.$pagination.getBoundingClientRect();
-  if (rect.top <= window.innerHeight + 300 && rect.bottom >= -300) {
-    loadMorePaths();
   }
 }
 
@@ -3478,14 +3140,15 @@ function deniedReason(file, action) {
 }
 
 /**
- * Build the list row and grid card markup for a path item.
+ * Add pathitem
  * @param {PathItem} file
  * @param {number} index
- * @returns {{ row: string, card: string }}
+ * @param {boolean} showMove
+ * @param {boolean} showCopy
+ * @param {boolean} showDelete
  */
-function pathItemHtml(file, index) {
-  if (!file) return { row: "", card: "" };
-  const { showMove, showCopy, showDelete } = pathView;
+function addPath(file, index, showMove, showCopy, showDelete) {
+  if (!file) return;
   const encodedName = encodedStr(file.name);
   let url = newUrl(file.name);
   let actionDelete = "";
@@ -3581,7 +3244,9 @@ function pathItemHtml(file, index) {
       : `<div class="path-icon">${getPathSvg(file.path_type)}</div>`;
   const draggableAttr = canMove ? ' draggable="true"' : "";
 
-  const row = `
+  $pathsTableBody.insertAdjacentHTML(
+    "beforeend",
+    `
 <tr id="addPath${index}" data-path-index="${index}" tabindex="0"${draggableAttr}>
   <td class="cell-select">
     <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
@@ -3595,9 +3260,12 @@ function pathItemHtml(file, index) {
   <td class="cell-mtime d-none d-md-table-cell">${formatMtime(file.mtime)}</td>
   <td class="cell-size">${sizeDisplay}</td>
   <td class="cell-actions">${listActionButtons}</td>
-</tr>`;
+</tr>`,
+  );
 
-  const card = `
+  $pathsGrid.insertAdjacentHTML(
+    "beforeend",
+    `
 <div class="path-card" id="gridPath${index}" data-path-index="${index}" tabindex="0"${draggableAttr}>
   <div class="path-card-select">
     <input type="checkbox" class="form-check-input path-select-checkbox" data-path-index="${index}" aria-label="Select ${selectLabel}">
@@ -3611,17 +3279,8 @@ function pathItemHtml(file, index) {
     </div>
   </div>
   <div class="path-actions">${gridActionButtons}</div>
-</div>`;
-
-  return { row, card };
-}
-
-function pathRowHtml(file, index) {
-  return pathItemHtml(file, index).row;
-}
-
-function pathCardHtml(file, index) {
-  return pathItemHtml(file, index).card;
+</div>`,
+  );
 }
 
 /* Preview lightbox */

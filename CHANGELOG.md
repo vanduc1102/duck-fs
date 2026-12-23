@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.17] - 2026-12-23
+
+### Features
+
+- Added opt-in trash (`--trash`) with restore, purge, and empty APIs plus a Trash panel in the web UI (#32).
+- Added pagination and windowed rendering for large directory listings (#46).
+- Added glob and regex search modes, result limits, and search cancellation (#40).
+- Added SIGHUP configuration reload without dropping connections (#37).
+- Added a Prometheus metrics endpoint at `__duck-fs__/metrics` (#36).
+- Added tar and tar.gz downloads alongside zip archives (#44).
+- Added gzip and Brotli compression for text responses (#38).
+- Added upload digest verification (`Digest` and `Content-MD5`) and the `x-duck-fs-sha256` response header (#39).
+- Added WebDAV COPY for collections (#35).
+- Added WebDAV LOCK/UNLOCK with `If` header lock enforcement (#41).
+- Added graceful shutdown and resource limits (`--max-connections`, `--max-upload-size`, `--shutdown-timeout`) (#34).
+- Added an in-listing preview lightbox for images and files (#33).
+- Added Explorer-style keyboard shortcuts in the web UI (#42).
+- Added drag-and-drop move within listings (#43).
+- Added editor line numbers, syntax highlighting, and an unsaved-changes guard (#45).
+
+### Bug Fixes
+
+- Gated Unix-only imports in auth tests so the suite builds on Windows (#53).
+
+### Documentation
+
+- Improved the README and added usage and API documentation (#67).
+- Updated systemd quick-start unit documentation for easier upgrades (#65).
+
 ## [1.0.16] - 2026-12-21
 
 ### Changes

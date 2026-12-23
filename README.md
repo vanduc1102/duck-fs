@@ -78,7 +78,7 @@ Download the archive for your platform from
 [GitHub Releases](https://github.com/vanduc1102/duck-fs/releases), extract it,
 and add `duck-fs` to your `PATH`. Archives are named
 `duck-fs-<tag>-<target>.tar.gz` (`.zip` on Windows), for example
-`duck-fs-v1.0.16-x86_64-unknown-linux-musl.tar.gz`.
+`duck-fs-v1.0.17-x86_64-unknown-linux-musl.tar.gz`.
 
 ### Container
 

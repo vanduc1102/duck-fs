@@ -2949,6 +2949,7 @@ async function setupIndexPage() {
   setupIndexDownload();
   setupUploadFile();
   setupNewFolder();
+  setupNewFile();
   setupCleanup();
   if (DATA.allow_upload) {
     setupDropzone();
@@ -3862,6 +3863,19 @@ function setupNewFolder() {
     : "New folder is unavailable in this folder";
   if (!enabled) return;
   $newFolder.addEventListener("click", promptNewFolder);
+}
+
+function setupNewFile() {
+  const $newFile = document.querySelector(".new-file");
+  if (!$newFile) return;
+  $newFile.classList.remove("hidden");
+  const enabled = !!DATA.allow_upload;
+  $newFile.disabled = !enabled;
+  $newFile.title = enabled
+    ? "New file"
+    : "New file is unavailable in this folder";
+  if (!enabled) return;
+  $newFile.addEventListener("click", promptNewFile);
 }
 
 function promptNewFolder() {

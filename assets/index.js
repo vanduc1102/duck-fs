@@ -3807,27 +3807,22 @@ function setupIndexDownload() {
   const $download = document.querySelector(".download");
   if (!$download) return;
   $download.classList.remove("hidden");
-  const $formats = document.querySelector(".download-formats");
+  const $toggle = $download.querySelector(".dropdown-toggle");
+  const $items = $download.querySelectorAll("[data-download-format]");
   if (DATA.allow_archive) {
-    $download.href = baseUrl() + "?zip";
-    $download.title = "Download folder as a .zip file";
-    $download.classList.add("dlwt");
-    $download.classList.remove("disabled");
-    $download.setAttribute("aria-disabled", "false");
-    $download.tabIndex = 0;
-    if ($formats) {
-      $formats.classList.remove("hidden");
-      $formats.querySelectorAll("[data-download-format]").forEach((item) => {
-        item.href = `${baseUrl()}?${item.dataset.downloadFormat}`;
-      });
+    if ($toggle) {
+      $toggle.disabled = false;
+      $toggle.title = "Download archive";
     }
+    $items.forEach((item) => {
+      item.href = `${baseUrl()}?${item.dataset.downloadFormat}`;
+    });
   } else {
-    $download.removeAttribute("href");
-    $download.classList.add("disabled");
-    $download.setAttribute("aria-disabled", "true");
-    $download.tabIndex = -1;
-    $download.title = "Archive download is disabled";
-    $formats?.classList.add("hidden");
+    if ($toggle) {
+      $toggle.disabled = true;
+      $toggle.title = "Archive download is disabled";
+    }
+    $items.forEach((item) => item.removeAttribute("href"));
   }
 }
 

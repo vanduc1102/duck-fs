@@ -3672,6 +3672,14 @@ async function deletePreviewItem() {
 function handlePreviewModalKeydown(event) {
   if (event.defaultPrevented) return;
   const target = event.target;
+  if (event.key === "b" || event.key === "B") {
+    const file = currentPreviewFile();
+    if (file) {
+      event.preventDefault();
+      addToBucket([joinRootPath(DATA.href, file.name)]);
+    }
+    return;
+  }
   // Let native media controls and embedded documents keep their own keys.
   if (target instanceof Element && target.closest("audio, video, iframe"))
     return;

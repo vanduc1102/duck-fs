@@ -1844,6 +1844,24 @@ tr.path-drop-target {
   flex-shrink: 0;
 }
 
+.bucket-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.bucket-thumb-sm {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.bucket-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
 @media (max-width: 576px) {
   .preview-dialog.modal-fullscreen-sm-down,
   .modal-fullscreen-sm-down .preview-dialog {

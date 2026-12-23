@@ -496,6 +496,7 @@ try {
   bucketViewMode = "list";
 }
 if (bucketViewMode !== "grid") bucketViewMode = "list";
+let bucketFilterText = "";
 
 /** @type {TrashEntry[]} */
 let trashEntries = [];
@@ -6944,6 +6945,10 @@ function setupBucketUI() {
     });
   });
   updateBucketViewButtons();
+  document.getElementById("bucketFilter")?.addEventListener("input", (event) => {
+    bucketFilterText = String(event.target.value || "");
+    renderBucketList();
+  });
   document.getElementById("bucketClearBtn")?.addEventListener("click", () => {
     bucketItems = [];
     bucketSave();
@@ -7015,40 +7020,70 @@ function renderBucketList() {
   const $list = document.getElementById("bucketList");
   const $empty = document.getElementById("bucketEmpty");
   if (!$list) return;
+  const filter = bucketFilterText.trim().toLowerCase();
+  const visible = bucketItems
+    .map((path, idx) => ({ path, idx }))
+    .filter(({ path }) => !filter || path.toLowerCase().includes(filter));
   if (bucketItems.length === 0) {
     $list.innerHTML = "";
     $list.className = "list-group";
-    if ($empty) $empty.classList.remove("hidden");
+    if ($empty) {
+      $empty.textContent = "Bucket is empty.";
+      $empty.classList.remove("hidden");
+    }
     return;
   }
   if ($empty) $empty.classList.add("hidden");
+  if (visible.length === 0) {
+    $list.innerHTML = "";
+    $list.className = "list-group";
+    if ($empty) {
+      $empty.textContent = "No matching items.";
+      $empty.classList.remove("hidden");
+    }
+    return;
+  }
   const removeBtn = (idx) =>
     `<button type="button" class="btn btn-sm btn-outline-danger bucket-remove-btn" data-index="${idx}" aria-label="Remove">×</button>`;
   if (bucketViewMode === "grid") {
     $list.className = "row g-2 list-unstyled mb-0";
-    $list.innerHTML = bucketItems
-      .map(
-        (path, idx) => `
-      <div class="col-6 col-md-4">
-        <div class="card h-100">
+    $list.innerHTML = visible
+      .map(({ path, idx }) => {
+        const kind = previewKind({ path_type: "File", name: path });
+        const thumb =
+          kind === "image"
+            ? `<img class="bucket-thumb rounded" src="${escapeHtml(pathUrl(path))}" alt="" loading="lazy" decoding="async">`
+            : `<span class="bucket-icon">${getPathSvg("File")}</span>`;
+        return `
+      <div class="col-6 col-md-4 col-lg-3">
+        <div class="card h-100 bucket-card">
           <div class="card-body p-2 d-flex flex-column gap-2">
+            <a class="bucket-preview" href="${escapeHtml(pathUrl(path))}" target="_blank" rel="noopener">
+              ${thumb}
+            </a>
             <div class="small text-truncate" title="${escapeHtml(path)}">${escapeHtml(path)}</div>
             ${removeBtn(idx)}
           </div>
         </div>
-      </div>`,
-      )
+      </div>`;
+      })
       .join("");
   } else {
     $list.className = "list-group";
-    $list.innerHTML = bucketItems
-      .map(
-        (path, idx) => `
-      <li class="list-group-item d-flex align-items-center justify-content-between gap-2">
-        <span class="text-truncate" title="${escapeHtml(path)}">${escapeHtml(path)}</span>
+    $list.innerHTML = visible
+      .map(({ path, idx }) => {
+        const kind = previewKind({ path_type: "File", name: path });
+        const thumb =
+          kind === "image"
+            ? `<img class="bucket-thumb-sm rounded" src="${escapeHtml(pathUrl(path))}" alt="" loading="lazy" decoding="async">`
+            : getPathSvg("File");
+        return `
+      <li class="list-group-item d-flex align-items-center gap-2">
+        ${thumb}
+        <span class="text-truncate flex-grow-1" title="${escapeHtml(path)}">${escapeHtml(path)}</span>
         ${removeBtn(idx)}
-      </li>`,
-      )
+      </li>`;
+      })
       .join("");
   }
   $list.querySelectorAll(".bucket-remove-btn").forEach((btn) => {
@@ -7060,6 +7095,7 @@ function renderBucketList() {
     });
   });
 }
+
 
 async function bucketDelete() {
   if (bucketItems.length === 0) return;

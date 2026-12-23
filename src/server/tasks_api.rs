@@ -245,6 +245,14 @@ impl Server {
                 }
             }
         };
+        if crate::trash::is_internal_path(&source_rel) {
+            DuckFsErrorCode::InvalidPath.respond(res);
+            return Ok(());
+        }
+        if crate::trash::is_internal_path(&dest_rel) {
+            DuckFsErrorCode::InvalidDestination.respond(res);
+            return Ok(());
+        }
         let (Some(source_abs), Some(dest_abs)) =
             (self.join_path(&source_rel), self.join_path(&dest_rel))
         else {
@@ -402,6 +410,7 @@ impl Server {
     ) -> Result<CleanupResult> {
         let args = self.args();
         let mut candidates: Vec<(PathBuf, bool)> = vec![];
+        let internal_dir = args.serve_path.join(crate::trash::INTERNAL_DIR_NAME);
         let mut walker = WalkDir::new(path)
             .min_depth(1)
             .follow_links(false)
@@ -410,6 +419,11 @@ impl Server {
             let Ok(entry) = entry else {
                 continue;
             };
+            if entry.path() == internal_dir {
+                // Reserved server state (the trash) is never cleaned up.
+                walker.skip_current_dir();
+                continue;
+            }
             let name = get_file_name(entry.path());
             if !cleanup_name_matches(kinds, name) {
                 continue;

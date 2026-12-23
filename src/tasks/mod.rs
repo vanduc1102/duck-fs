@@ -675,7 +675,7 @@ fn percent_of(done: u64, total: u64) -> Option<u8> {
         .map(|value| value as u8)
 }
 
-pub(super) fn is_cross_device(err: &std::io::Error) -> bool {
+pub(crate) fn is_cross_device(err: &std::io::Error) -> bool {
     #[cfg(unix)]
     {
         err.raw_os_error() == Some(18) // EXDEV

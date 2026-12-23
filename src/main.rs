@@ -9,6 +9,7 @@ mod noscript;
 mod server;
 mod shutdown;
 mod tasks;
+mod trash;
 mod update;
 mod utils;
 

@@ -169,11 +169,22 @@ impl Server {
         &self,
         path: &Path,
         is_dir: bool,
+        user: Option<&str>,
         res: &mut Response,
     ) -> Result<()> {
-        match is_dir {
-            true => fs::remove_dir_all(path).await?,
-            false => fs::remove_file(path).await?,
+        let args = self.args();
+        if args.trash {
+            let original_path = self.relative_parts(path).join("/");
+            if original_path.is_empty() {
+                DuckFsErrorCode::InvalidPath.respond(res);
+                return Ok(());
+            }
+            crate::trash::move_to_trash(&args.serve_path, path, &original_path, user).await?;
+        } else {
+            match is_dir {
+                true => fs::remove_dir_all(path).await?,
+                false => fs::remove_file(path).await?,
+            }
         }
 
         status_no_content(res);

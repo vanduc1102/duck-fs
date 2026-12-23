@@ -122,7 +122,7 @@ impl Server {
             let path_buf = path.to_path_buf();
             let root = path_buf.clone();
             let args = self.args();
-            let hidden = Arc::new(args.hidden.to_vec());
+            let hidden = Arc::new(hidden_patterns(&args.hidden));
             let prefix = self.relative_parts(path);
 
             // Collect one extra entry: seeing it means the walk was cut by the
@@ -202,7 +202,7 @@ impl Server {
         let (writer, reader) = tokio::io::duplex(BUF_SIZE);
         let path = path.to_owned();
         let args = self.args();
-        let hidden = args.hidden.clone();
+        let hidden = hidden_patterns(&args.hidden);
         let running = self.running.clone();
         let compress = args.compress;
         let follow_symlinks = args.allow_symlink;
@@ -553,6 +553,7 @@ impl Server {
             allow_delete: args.allow_delete && readwrite,
             allow_search: args.allow_search,
             allow_archive: args.allow_archive,
+            allow_trash: args.trash,
             dir_exists: exist,
             auth: args.auth.has_users(),
             user,
@@ -641,9 +642,8 @@ impl Server {
         user: Option<&str>,
     ) {
         let base_name = get_file_name(entry_path);
-        let args = self.args();
         if let Ok(Some(mut item)) = self.to_pathitem(entry_path, base_path).await {
-            if is_hidden(&args.hidden, base_name, item.is_dir()) {
+            if self.is_hidden_entry(base_name, item.is_dir()) {
                 return;
             }
             let Some(access) = self
@@ -745,7 +745,7 @@ impl Server {
                         .await
                         .map(|v| v.is_dir())
                         .unwrap_or_default();
-                    if is_hidden(&args.hidden, base_name, is_dir) {
+                    if self.is_hidden_entry(base_name, is_dir) {
                         continue;
                     }
                     count += 1;

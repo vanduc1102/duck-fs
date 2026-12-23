@@ -581,6 +581,12 @@ impl Server {
             }
         };
 
+        if crate::trash::is_internal_path(&dest_path) {
+            // Reserved server state is never a valid copy/move destination.
+            DuckFsErrorCode::InvalidDestination.respond(res);
+            return None;
+        }
+
         let authorization = headers.get(AUTHORIZATION);
         let request_target = req.uri().to_string();
         let args = self.args();

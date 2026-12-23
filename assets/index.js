@@ -428,6 +428,14 @@ let $taskClearBtn;
 /**
  * @type Element
  */
+let $trashList;
+/**
+ * @type Element
+ */
+let $trashEmptyBtn;
+/**
+ * @type Element
+ */
 let $toastContainer;
 /**
  * @type Element
@@ -472,6 +480,9 @@ let sessionFinished = new Set();
 let ignoredTaskIds = new Set();
 let taskPollInFlight = false;
 let taskPollTimer = null;
+
+/** @type {TrashEntry[]} */
+let trashEntries = [];
 
 // manage unload event to prevent leaving with unsaved changes or uploads in progress
 const beforeUnloadHandler = (event) => {
@@ -526,12 +537,15 @@ async function ready() {
   $taskStatusSummary = document.getElementById("taskStatusSummary");
   $taskList = document.getElementById("taskList");
   $taskClearBtn = document.getElementById("taskClearBtn");
+  $trashList = document.getElementById("trashList");
+  $trashEmptyBtn = document.getElementById("trashEmptyBtn");
   $toastContainer = document.getElementById("toastContainer");
 
   viewMode = loadViewMode();
   sessionFinished = loadSessionFinished();
   clipboardState = loadClipboard();
   setupTaskUI();
+  setupTrashUI();
   setupConflictModal();
   setupInfoModal();
   setupRenameModal();
@@ -4850,7 +4864,8 @@ function deleteErrorText(name, err) {
 }
 
 async function doDeletePath(name, url, cb) {
-  if (!confirm(`Delete \`${name}\`?`)) return;
+  const verb = DATA.allow_trash ? "Move to trash" : "Delete";
+  if (!confirm(`${verb} \`${name}\`?`)) return;
   try {
     await checkAuth();
     const res = await fetch(url, {
@@ -4867,10 +4882,11 @@ async function deleteSelectedPaths() {
   const entries = selectedEntries();
   if (entries.length === 0 || !entries.every(({ file }) => file.allow_delete))
     return;
+  const verb = DATA.allow_trash ? "Move to trash" : "Delete";
   const prompt =
     entries.length === 1
-      ? `Delete \`${entries[0].file.name}\`?`
-      : `Delete ${entries.length} selected items?`;
+      ? `${verb} \`${entries[0].file.name}\`?`
+      : `${verb} ${entries.length} selected items?`;
   if (!confirm(prompt)) return;
   try {
     await checkAuth();
@@ -6985,6 +7001,171 @@ function renderTaskList() {
       </div>`;
     })
     .join("");
+}
+
+/* Trash UI */
+
+function trashUrl() {
+  return `${DATA.uri_prefix}__duck-fs__/trash`;
+}
+
+function setupTrashUI() {
+  const $trashBtn = document.getElementById("trashBtn");
+  const $trashOffcanvas = document.getElementById("trashOffcanvas");
+  if (!DATA.allow_trash || !$trashBtn || !$trashOffcanvas) return;
+  $trashBtn.classList.remove("hidden");
+  $trashOffcanvas.addEventListener("shown.bs.offcanvas", () => {
+    loadTrash().catch(() => {});
+  });
+  $trashList?.addEventListener("click", async (event) => {
+    const restoreBtn = event.target.closest(".trash-restore-btn");
+    if (restoreBtn) {
+      restoreBtn.disabled = true;
+      try {
+        await restoreTrashEntry(restoreBtn.dataset.trashId);
+      } finally {
+        loadTrash().catch(() => {});
+      }
+      return;
+    }
+    const purgeBtn = event.target.closest(".trash-purge-btn");
+    if (purgeBtn) {
+      purgeBtn.disabled = true;
+      try {
+        await purgeTrashEntry(purgeBtn.dataset.trashId);
+      } finally {
+        loadTrash().catch(() => {});
+      }
+    }
+  });
+  $trashEmptyBtn?.addEventListener("click", async () => {
+    if (trashEntries.length === 0) return;
+    const items =
+      trashEntries.length === 1 ? "1 trashed item" : `${trashEntries.length} trashed items`;
+    if (!confirm(`Permanently delete ${items}?`)) return;
+    $trashEmptyBtn.disabled = true;
+    try {
+      await emptyTrash();
+    } finally {
+      loadTrash().catch(() => {});
+    }
+  });
+}
+
+async function loadTrash() {
+  if (!DATA.allow_trash) return;
+  const res = await fetch(trashUrl());
+  if (!res.ok) {
+    renderTrashError(
+      res.status === 401 ? "Login required to see the trash" : "Failed to load the trash",
+    );
+    return;
+  }
+  const entries = await res.json();
+  trashEntries = Array.isArray(entries) ? entries : [];
+  renderTrashUI();
+}
+
+function renderTrashError(message) {
+  trashEntries = [];
+  if ($trashEmptyBtn) $trashEmptyBtn.classList.add("hidden");
+  if ($trashList) {
+    $trashList.innerHTML = `<div class="text-secondary small text-center py-4">${escapeHtml(message)}</div>`;
+  }
+}
+
+function trashKindLabel(kind) {
+  switch (kind) {
+    case "dir":
+      return "Folder";
+    case "symlink":
+      return "Symlink";
+    default:
+      return "File";
+  }
+}
+
+function renderTrashUI() {
+  if (!$trashList) return;
+  if ($trashEmptyBtn) {
+    $trashEmptyBtn.classList.toggle("hidden", trashEntries.length === 0);
+  }
+  if (trashEntries.length === 0) {
+    $trashList.innerHTML = `<div class="text-secondary small text-center py-4">Trash is empty</div>`;
+    return;
+  }
+  $trashList.innerHTML = trashEntries
+    .map((entry) => {
+      const id = escapeHtml(entry.id);
+      const path = escapeHtml(entry.path);
+      const restoreBtn = entry.can_restore
+        ? `<button type="button" class="btn btn-sm btn-outline-primary trash-restore-btn flex-shrink-0" data-trash-id="${id}">Restore</button>`
+        : `<button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" disabled title="No write access to the original path">Restore</button>`;
+      const owner = entry.user
+        ? `<div class="task-route-line"><span class="task-route-label">Owner</span> <span class="task-route-text">${escapeHtml(entry.user)}</span></div>`
+        : "";
+      return `
+      <div class="task-card" data-trash-id="${id}">
+        <div class="task-card-head d-flex align-items-center gap-2">
+          <span class="badge task-badge text-bg-warning flex-shrink-0">${escapeHtml(trashKindLabel(entry.kind))}</span>
+          <span class="badge task-badge text-bg-secondary flex-shrink-0 ms-auto">${escapeHtml(formatMtime(entry.deleted_at))}</span>
+        </div>
+        <div class="task-route">
+          <div class="task-route-line" title="${path}">
+            <span class="task-route-label">Path</span>
+            <span class="task-route-text">${path}</span>
+          </div>
+          ${owner}
+        </div>
+        <div class="d-flex justify-content-end gap-1 mt-2">
+          ${restoreBtn}
+          <button type="button" class="btn btn-sm btn-outline-danger trash-purge-btn flex-shrink-0" data-trash-id="${id}">Delete</button>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+async function restoreTrashEntry(id) {
+  try {
+    const res = await fetch(`${trashUrl()}/${encodeURIComponent(id)}/restore`, {
+      method: "POST",
+    });
+    await assertResOK(res);
+    const entry = await res.json();
+    showToast(`Restored \`${entry.path}\``, "success");
+    if (DATA.kind === "Index" && dirOfPath(entry.path) === normalizeHref(DATA.href)) {
+      setTimeout(() => location.reload(), 600);
+    }
+  } catch (err) {
+    showToast(`Failed to restore: ${err.message}`, "danger");
+  }
+}
+
+async function purgeTrashEntry(id) {
+  try {
+    const res = await fetch(`${trashUrl()}/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    await assertResOK(res);
+    showToast("Trashed item permanently deleted", "secondary");
+  } catch (err) {
+    showToast(`Failed to delete: ${err.message}`, "danger");
+  }
+}
+
+async function emptyTrash() {
+  try {
+    const res = await fetch(trashUrl(), { method: "DELETE" });
+    await assertResOK(res);
+    const result = await res.json();
+    showToast(
+      `Emptied trash (${result.deleted} item${result.deleted === 1 ? "" : "s"})`,
+      "secondary",
+    );
+  } catch (err) {
+    showToast(`Failed to empty trash: ${err.message}`, "danger");
+  }
 }
 
 function showToast(message, variant = "primary") {

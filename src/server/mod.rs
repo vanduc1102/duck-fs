@@ -1,5 +1,6 @@
 #![allow(clippy::too_many_arguments)]
 
+use crate::args::ReloadSource;
 use crate::auth::{www_authenticate, AccessControl, AccessPaths, AccessPerm, EntryAccess};
 use crate::error::DuckFsErrorCode;
 use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream, SizeLimitedStream};
@@ -44,7 +45,7 @@ use std::io::SeekFrom;
 use std::net::SocketAddr;
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR};
 use std::sync::atomic::{self, AtomicBool};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::SystemTime;
 use tar::{Builder as TarBuilder, EntryType as TarEntryType, Header as TarHeader};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWrite};
@@ -88,7 +89,11 @@ const METRICS_PATH: &str = "__duck-fs__/metrics";
 pub const MAX_SUBPATHS_COUNT: u64 = 1000;
 
 pub struct Server {
-    args: Args,
+    /// Effective configuration, replaced atomically on reload so every
+    /// request sees a complete snapshot.
+    args: RwLock<Arc<Args>>,
+    #[cfg_attr(not(unix), allow(dead_code))]
+    reload_source: ReloadSource,
     assets_prefix: String,
     html: Cow<'static, str>,
     single_file_req_paths: Vec<String>,
@@ -100,7 +105,7 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn init(args: Args, running: Arc<AtomicBool>) -> Result<Self> {
+    pub fn init(args: Args, reload_source: ReloadSource, running: Arc<AtomicBool>) -> Result<Self> {
         let assets_prefix = format!("__duck-fs_v{}__/", env!("CARGO_PKG_VERSION"));
         let single_file_req_paths = if args.path_is_file {
             vec![
@@ -123,7 +128,8 @@ impl Server {
             None => Cow::Borrowed(INDEX_HTML),
         };
         Ok(Self {
-            args,
+            args: RwLock::new(Arc::new(args)),
+            reload_source,
             running,
             single_file_req_paths,
             assets_prefix,
@@ -140,6 +146,30 @@ impl Server {
         self.metrics.clone()
     }
 
+    /// A consistent snapshot of the current configuration.
+    pub fn args(&self) -> Arc<Args> {
+        self.args
+            .read()
+            .unwrap_or_else(|err| err.into_inner())
+            .clone()
+    }
+
+    /// Re-read the configuration file and apply the reloadable settings.
+    ///
+    /// A parse error leaves the running configuration untouched.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub fn reload_config(&self) {
+        match self.reload_source.reload() {
+            Ok(new_args) => {
+                let old_args = self.args();
+                let merged = old_args.as_ref().clone().merge_reloadable(new_args);
+                *self.args.write().unwrap_or_else(|err| err.into_inner()) = Arc::new(merged);
+                info!("Configuration reloaded");
+            }
+            Err(err) => error!("Failed to reload configuration: {err:#}"),
+        }
+    }
+
     pub async fn call(
         self: Arc<Self>,
         req: Request,
@@ -147,11 +177,12 @@ impl Server {
     ) -> Result<Response, hyper::Error> {
         let uri = req.uri().clone();
         let method = req.method().clone();
+        let args = self.args();
         let assets_prefix = &self.assets_prefix;
-        let enable_cors = self.args.enable_cors;
+        let enable_cors = args.enable_cors;
         let accept_encoding = req.headers().get(ACCEPT_ENCODING).cloned();
         let request_has_range = req.headers().contains_key(RANGE);
-        let mut http_log_data = self.args.http_logger.data(&req);
+        let mut http_log_data = args.http_logger.data(&req);
         if let Some(addr) = addr {
             http_log_data.insert("remote_addr".to_string(), addr.ip().to_string());
         }
@@ -160,7 +191,7 @@ impl Server {
             Ok(res) => {
                 http_log_data.insert("status".to_string(), res.status().as_u16().to_string());
                 if !uri.path().starts_with(assets_prefix) {
-                    self.args.http_logger.log(&http_log_data, None);
+                    args.http_logger.log(&http_log_data, None);
                 }
                 res
             }
@@ -169,14 +200,12 @@ impl Server {
                 let status = StatusCode::INTERNAL_SERVER_ERROR;
                 *res.status_mut() = status;
                 http_log_data.insert("status".to_string(), status.as_u16().to_string());
-                self.args
-                    .http_logger
-                    .log(&http_log_data, Some(err.to_string()));
+                args.http_logger.log(&http_log_data, Some(err.to_string()));
                 res
             }
         };
 
-        if !self.args.no_compress {
+        if !args.no_compress {
             compress_response(accept_encoding.as_ref(), request_has_range, &mut res);
         }
 
@@ -203,6 +232,7 @@ impl Server {
 
     pub async fn handle(self: Arc<Self>, req: Request) -> Result<Response> {
         let mut res = Response::default();
+        let args = self.args();
 
         let req_path = req.uri().path();
         let headers = req.headers();
@@ -253,7 +283,7 @@ impl Server {
             return Ok(res);
         }
 
-        if relative_path == METRICS_PATH && !self.args.no_metrics {
+        if relative_path == METRICS_PATH && !args.no_metrics {
             let authorization = req.headers().get(AUTHORIZATION).cloned();
             let request_target = req.uri().to_string();
             let token = req.uri().query().and_then(|query| {
@@ -295,8 +325,7 @@ impl Server {
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
 
-        let (user, access_paths, via_token, stale) = self
-            .args
+        let (user, access_paths, via_token, stale) = args
             .auth
             .guard(
                 &relative_path,
@@ -305,7 +334,7 @@ impl Server {
                 authorization,
                 query_params.get("token"),
                 is_microsoft_webdav,
-                &self.args.serve_path,
+                &args.serve_path,
             )
             .await;
 
@@ -359,13 +388,13 @@ impl Server {
             return Ok(res);
         }
 
-        if self.args.path_is_file {
+        if args.path_is_file {
             if self
                 .single_file_req_paths
                 .iter()
                 .any(|v| v.as_str() == req_path)
             {
-                self.handle_send_file(&self.args.serve_path, headers, head_only, &mut res)
+                self.handle_send_file(&args.serve_path, headers, head_only, &mut res)
                     .await?;
             } else {
                 self.handle_not_found(&query_params, head_only, &mut res)
@@ -389,13 +418,13 @@ impl Server {
             None => (true, false, false, 0),
         };
 
-        let allow_upload = self.args.allow_upload;
-        let allow_delete = self.args.allow_delete;
-        let allow_search = self.args.allow_search;
-        let allow_archive = self.args.allow_archive;
-        let render_index = self.args.render_index;
-        let render_spa = self.args.render_spa;
-        let render_try_index = self.args.render_try_index;
+        let allow_upload = args.allow_upload;
+        let allow_delete = args.allow_delete;
+        let allow_search = args.allow_search;
+        let allow_archive = args.allow_archive;
+        let render_index = args.render_index;
+        let render_spa = args.render_spa;
+        let render_try_index = args.render_try_index;
 
         if self.guard_root_contained(path).await {
             self.handle_not_found(&query_params, head_only, &mut res)
@@ -541,7 +570,7 @@ impl Server {
                         )
                         .await?;
                     } else if has_query_flag(&query_params, "hash") {
-                        if self.args.allow_hash {
+                        if args.allow_hash {
                             self.handle_hash_file(path, head_only, &mut res).await?;
                         } else {
                             DuckFsErrorCode::HashDisabled.respond(&mut res);

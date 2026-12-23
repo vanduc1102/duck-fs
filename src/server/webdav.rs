@@ -62,13 +62,14 @@ impl Server {
             },
             None => 1,
         };
-        let mut paths = match self.to_pathitem(path, &self.args.serve_path).await? {
+        let args = self.args();
+        let mut paths = match self.to_pathitem(path, &args.serve_path).await? {
             Some(v) => vec![v],
             None => vec![],
         };
         if depth == 1 {
             match self
-                .list_dir(path, &self.args.serve_path, &access_paths, user.as_deref())
+                .list_dir(path, &args.serve_path, &access_paths, user.as_deref())
                 .await
             {
                 Ok(child) => paths.extend(child),
@@ -80,7 +81,7 @@ impl Server {
         }
         let output = paths
             .iter()
-            .map(|v| v.to_dav_xml(self.args.uri_prefix.as_str()))
+            .map(|v| v.to_dav_xml(args.uri_prefix.as_str()))
             .fold(String::new(), |mut acc, v| {
                 acc.push_str(&v);
                 acc
@@ -90,8 +91,9 @@ impl Server {
     }
 
     pub(super) async fn handle_propfind_file(&self, path: &Path, res: &mut Response) -> Result<()> {
-        if let Some(pathitem) = self.to_pathitem(path, &self.args.serve_path).await? {
-            res_multistatus(res, &pathitem.to_dav_xml(self.args.uri_prefix.as_str()));
+        let args = self.args();
+        if let Some(pathitem) = self.to_pathitem(path, &args.serve_path).await? {
+            res_multistatus(res, &pathitem.to_dav_xml(args.uri_prefix.as_str()));
         } else {
             status_not_found(res);
         }
@@ -143,7 +145,7 @@ impl Server {
                 DuckFsErrorCode::DestinationExists.respond(res);
                 return Ok(());
             }
-            if !self.args.allow_delete {
+            if !self.args().allow_delete {
                 DuckFsErrorCode::DeleteDisabled.respond(res);
                 return Ok(());
             }
@@ -207,7 +209,7 @@ impl Server {
         // tree containing links into a different parent can change what they
         // point at. This mirrors the MOVE guard; the per-entry authorization
         // below only sees the locations as they are now.
-        if self.args.auth.has_rules()
+        if self.args().auth.has_rules()
             && path.parent() != dest.parent()
             && contains_symlink(path).await
         {
@@ -240,8 +242,8 @@ impl Server {
                 destination_abs: dest.to_path_buf(),
                 owner: user.map(str::to_string),
                 conflict: ConflictPolicy::Overwrite,
-                auth: self.args.auth.clone(),
-                serve_root: self.args.serve_path.clone(),
+                auth: self.args().auth.clone(),
+                serve_root: self.args().serve_path.clone(),
             };
             match self.tasks.create(spec) {
                 Some(task) => respond_json(res, StatusCode::ACCEPTED, &task.snapshot(), false)?,
@@ -264,8 +266,8 @@ impl Server {
             destination_abs: dest.to_path_buf(),
             owner: user.map(str::to_string),
             conflict: ConflictPolicy::Overwrite,
-            auth: self.args.auth.clone(),
-            serve_root: self.args.serve_path.clone(),
+            auth: self.args().auth.clone(),
+            serve_root: self.args().serve_path.clone(),
         };
 
         if let Err(err) = self.tasks.run_inline(spec).await {
@@ -287,9 +289,9 @@ impl Server {
     ) -> bool {
         let dest_rel = self.relative_parts(dest).join("/");
         let Some(access) = self
-            .args
+            .args()
             .auth
-            .user_guard(user, &dest_rel, &Method::DELETE, &self.args.serve_path)
+            .user_guard(user, &dest_rel, &Method::DELETE, &self.args().serve_path)
             .await
         else {
             DuckFsErrorCode::Forbidden.respond(res);
@@ -316,7 +318,7 @@ impl Server {
         dest: &Path,
         user: Option<&str>,
     ) -> std::result::Result<CopyTreeStats, DuckFsErrorCode> {
-        let has_rules = self.args.auth.has_rules();
+        let has_rules = self.args().auth.has_rules();
         let mut stats = CopyTreeStats::default();
         let mut stack = vec![source.to_path_buf()];
         while let Some(dir) = stack.pop() {
@@ -340,9 +342,9 @@ impl Server {
                 if has_rules {
                     let rel = self.relative_parts(&path).join("/");
                     if !self
-                        .args
+                        .args()
                         .auth
-                        .can_access(user, &rel, &Method::GET, &self.args.serve_path)
+                        .can_access(user, &rel, &Method::GET, &self.args().serve_path)
                         .await
                     {
                         return Err(DuckFsErrorCode::Forbidden);
@@ -350,9 +352,9 @@ impl Server {
                     let dest_path = dest.join(path.strip_prefix(source).unwrap_or(&path));
                     let dest_rel = self.relative_parts(&dest_path).join("/");
                     if !self
-                        .args
+                        .args()
                         .auth
-                        .can_access(user, &dest_rel, &Method::PUT, &self.args.serve_path)
+                        .can_access(user, &dest_rel, &Method::PUT, &self.args().serve_path)
                         .await
                     {
                         return Err(DuckFsErrorCode::Forbidden);
@@ -386,7 +388,7 @@ impl Server {
         // following filesystem operation. Renaming within the same parent
         // preserves every relative target, so only the target permission check
         // applies to it.
-        if self.args.auth.has_rules()
+        if self.args().auth.has_rules()
             && path.parent() != dest.parent()
             && contains_symlink(path).await
         {
@@ -469,7 +471,7 @@ impl Server {
                     .locks
                     .refresh(rel_path, &existing.token, timeout)
                     .unwrap_or(existing);
-                return respond_lock(res, &lock, &self.args.uri_prefix, false, StatusCode::OK);
+                return respond_lock(res, &lock, &self.args().uri_prefix, false, StatusCode::OK);
             }
             respond_locked(res, &existing.root);
             return Ok(());
@@ -493,7 +495,7 @@ impl Server {
         }
 
         if !exists {
-            if !self.args.allow_upload {
+            if !self.args().allow_upload {
                 DuckFsErrorCode::UploadDisabled.respond(res);
                 return Ok(());
             }
@@ -524,7 +526,7 @@ impl Server {
         } else {
             StatusCode::CREATED
         };
-        respond_lock(res, &lock, &self.args.uri_prefix, true, status)
+        respond_lock(res, &lock, &self.args().uri_prefix, true, status)
     }
 
     /// Handle `UNLOCK`: remove the lock at `rel_path` only when the submitted
@@ -581,8 +583,8 @@ impl Server {
 
         let authorization = headers.get(AUTHORIZATION);
         let request_target = req.uri().to_string();
-        let guard = self
-            .args
+        let args = self.args();
+        let guard = args
             .auth
             .guard(
                 &dest_path,
@@ -591,7 +593,7 @@ impl Server {
                 authorization,
                 None,
                 false,
-                &self.args.serve_path,
+                &args.serve_path,
             )
             .await;
 

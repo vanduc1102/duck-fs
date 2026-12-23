@@ -302,7 +302,7 @@ pub fn print_completions<G: Generator>(gen: G, cmd: &mut Command) {
     generate(gen, cmd, cmd.get_name().to_string(), &mut std::io::stdout());
 }
 
-#[derive(Debug, Deserialize, SmartDefault, PartialEq)]
+#[derive(Debug, Clone, Deserialize, SmartDefault, PartialEq)]
 #[serde(default)]
 #[serde(rename_all = "kebab-case")]
 pub struct Args {
@@ -363,12 +363,33 @@ pub struct Args {
     pub tls_key: Option<PathBuf>,
 }
 
+/// The parsed command line, kept so the configuration file can be re-read on
+/// `SIGHUP` while CLI flags keep their initial precedence.
+#[derive(Clone)]
+#[cfg_attr(not(unix), allow(dead_code))]
+pub struct ReloadSource {
+    matches: ArgMatches,
+}
+
+#[cfg_attr(not(unix), allow(dead_code))]
+impl ReloadSource {
+    pub fn new(matches: ArgMatches) -> Self {
+        Self { matches }
+    }
+
+    /// Re-read the configuration file and re-apply the CLI flags, exactly like
+    /// the initial startup parse.
+    pub fn reload(&self) -> Result<Args> {
+        Args::parse(&self.matches)
+    }
+}
+
 impl Args {
     /// Parse command-line arguments.
     ///
     /// If a parsing error occurred, exit the process and print out informative
     /// error message to user.
-    pub fn parse(matches: ArgMatches) -> Result<Args> {
+    pub fn parse(matches: &ArgMatches) -> Result<Args> {
         let mut args = Self::default();
 
         if let Some(config_path) = matches.get_one::<PathBuf>("config") {
@@ -531,6 +552,39 @@ impl Args {
         }
 
         Ok(args)
+    }
+
+    /// Apply the reloadable subset of `new_args` to this configuration.
+    ///
+    /// Settings that are fixed for the lifetime of the process keep their
+    /// startup value; a changed one is reported so the user knows a restart
+    /// is required. Command-line precedence is already baked into
+    /// `new_args`, since it comes from re-parsing the initial matches.
+    pub fn merge_reloadable(self, new_args: Args) -> Args {
+        let old = self;
+        let mut merged = new_args;
+        macro_rules! keep {
+            ($field:ident, $key:literal) => {
+                if merged.$field != old.$field {
+                    warn!("`{}` cannot be reloaded, keeping the startup value", $key);
+                }
+                merged.$field = old.$field.clone();
+            };
+        }
+        keep!(serve_path, "serve-path");
+        keep!(addrs, "bind");
+        keep!(port, "port");
+        keep!(path_prefix, "path-prefix");
+        keep!(enable_cors, "enable-cors");
+        keep!(assets, "assets");
+        keep!(log_file, "log-file");
+        keep!(tls_cert, "tls-cert");
+        keep!(tls_key, "tls-key");
+        // Derived from the startup-only settings above.
+        merged.path_is_file = old.path_is_file;
+        merged.uri_prefix = old.uri_prefix;
+        merged.error_page = old.error_page;
+        merged
     }
 
     fn sanitize_path<P: AsRef<Path>>(path: P) -> Result<PathBuf> {
@@ -745,7 +799,7 @@ mod tests {
     fn test_default() {
         let cli = build_cli();
         let matches = cli.try_get_matches_from(vec![""]).unwrap();
-        let args = Args::parse(matches).unwrap();
+        let args = Args::parse(&matches).unwrap();
         let cwd = Args::sanitize_path(std::env::current_dir().unwrap()).unwrap();
         assert_eq!(args.serve_path, cwd);
         assert_eq!(args.port, default_port());
@@ -769,7 +823,7 @@ mod tests {
                 "3",
             ])
             .unwrap();
-        let args = Args::parse(matches).unwrap();
+        let args = Args::parse(&matches).unwrap();
         assert_eq!(args.max_connections, 16);
         assert_eq!(args.max_upload_size, 1024);
         assert_eq!(args.shutdown_timeout, 3);
@@ -793,7 +847,7 @@ shutdown-timeout: 5
         let matches = cli
             .try_get_matches_from(vec!["", "-c", &config_file.to_string_lossy()])
             .unwrap();
-        let args = Args::parse(matches).unwrap();
+        let args = Args::parse(&matches).unwrap();
         assert_eq!(args.max_connections, 8);
         assert_eq!(args.max_upload_size, 2048);
         assert_eq!(args.shutdown_timeout, 5);
@@ -811,7 +865,7 @@ shutdown-timeout: 5
                 &tmpdir.to_string_lossy(),
             ])
             .unwrap();
-        let args = Args::parse(matches).unwrap();
+        let args = Args::parse(&matches).unwrap();
         assert_eq!(args.serve_path, Args::sanitize_path(&tmpdir).unwrap());
         assert_eq!(args.hidden, ["tmp", "*.log", "*.lock"]);
     }
@@ -824,7 +878,7 @@ shutdown-timeout: 5
                 "", "--hidden", "tmp", "--hidden", "*.log", "--hidden", "*.lock",
             ])
             .unwrap();
-        let args = Args::parse(matches).unwrap();
+        let args = Args::parse(&matches).unwrap();
         assert_eq!(args.hidden, ["tmp", "*.log", "*.lock"]);
     }
 
@@ -838,7 +892,7 @@ shutdown-timeout: 5
         let matches = cli
             .try_get_matches_from(vec!["", "-c", &config_file.to_string_lossy()])
             .unwrap();
-        let args = Args::parse(matches).unwrap();
+        let args = Args::parse(&matches).unwrap();
         let cwd = Args::sanitize_path(std::env::current_dir().unwrap()).unwrap();
         assert_eq!(args.serve_path, cwd);
         assert_eq!(args.port, default_port());
@@ -865,7 +919,7 @@ hidden: tmp,*.log,*.lock
         let matches = cli
             .try_get_matches_from(vec!["", "-c", &config_file.to_string_lossy()])
             .unwrap();
-        let args = Args::parse(matches).unwrap();
+        let args = Args::parse(&matches).unwrap();
         assert_eq!(args.serve_path, Args::sanitize_path(&tmpdir).unwrap());
         assert_eq!(
             args.addrs,
@@ -895,7 +949,7 @@ hidden:
         let matches = cli
             .try_get_matches_from(vec!["", "-c", &config_file.to_string_lossy()])
             .unwrap();
-        let args = Args::parse(matches).unwrap();
+        let args = Args::parse(&matches).unwrap();
         assert_eq!(
             args.addrs,
             vec![
@@ -904,5 +958,28 @@ hidden:
             ]
         );
         assert_eq!(args.hidden, ["tmp", "*.log", "*.lock"]);
+    }
+
+    #[test]
+    fn test_merge_reloadable() {
+        let old = Args {
+            port: 5000,
+            hidden: vec!["old".to_string()],
+            http_logger: "$status".parse().unwrap(),
+            ..Args::default()
+        };
+        let new = Args {
+            port: 6000,
+            hidden: vec!["new".to_string()],
+            allow_upload: true,
+            http_logger: "$request".parse().unwrap(),
+            ..Args::default()
+        };
+
+        let merged = old.merge_reloadable(new);
+        assert_eq!(merged.port, 5000);
+        assert_eq!(merged.hidden, ["new"]);
+        assert!(merged.allow_upload);
+        assert_eq!(merged.http_logger, "$request".parse().unwrap());
     }
 }

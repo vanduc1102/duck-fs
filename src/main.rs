@@ -15,7 +15,7 @@ mod utils;
 #[macro_use]
 extern crate log;
 
-use crate::args::{build_cli, print_completions, Args};
+use crate::args::{build_cli, print_completions, Args, ReloadSource};
 use crate::server::Server;
 use crate::shutdown::{shutdown_signal, ConnectionGuard, ConnectionTracker};
 #[cfg(feature = "tls")]
@@ -55,7 +55,7 @@ async fn main() -> Result<()> {
         print_completions(*generator, &mut cmd);
         return Ok(());
     }
-    let mut args = Args::parse(matches)?;
+    let mut args = Args::parse(&matches)?;
     logger::init(args.log_file.clone()).map_err(|e| anyhow!("Failed to init logger, {e}"))?;
     let (new_addrs, print_addrs) = check_addrs(&args)?;
     args.addrs = new_addrs;
@@ -64,7 +64,13 @@ async fn main() -> Result<()> {
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let shutdown_timeout = Duration::from_secs(args.shutdown_timeout);
     let listening = print_listening(&args, &print_addrs)?;
-    let (handles, server_handle) = serve(args, running.clone(), tracker.clone(), shutdown_rx)?;
+    let (handles, server_handle) = serve(
+        args,
+        ReloadSource::new(matches),
+        running.clone(),
+        tracker.clone(),
+        shutdown_rx,
+    )?;
     println!("{listening}");
 
     tokio::select! {
@@ -106,6 +112,7 @@ async fn main() -> Result<()> {
 
 fn serve(
     args: Args,
+    reload_source: ReloadSource,
     running: Arc<AtomicBool>,
     tracker: Arc<ConnectionTracker>,
     shutdown: watch::Receiver<bool>,
@@ -114,7 +121,7 @@ fn serve(
     let port = args.port;
     let tls_config = (args.tls_cert.clone(), args.tls_key.clone());
     let max_connections = args.max_connections;
-    let server_handle = Arc::new(Server::init(args, running)?);
+    let server_handle = Arc::new(Server::init(args, reload_source, running)?);
     // Excess connections wait (in the OS accept backlog, or briefly in a
     // listener until a slot frees up) instead of being rejected, so a burst is
     // served in order rather than failing with 503.
@@ -124,6 +131,12 @@ fn serve(
         max_connections
     }));
     let mut handles = vec![];
+
+    #[cfg(unix)]
+    {
+        let server_handle = server_handle.clone();
+        handles.push(tokio::spawn(reload_on_sighup(server_handle)));
+    }
     for bind_addr in addrs.iter() {
         let server_handle = server_handle.clone();
         match bind_addr {
@@ -436,4 +449,23 @@ fn print_listening(args: &Args, print_addrs: &[BindAddr]) -> Result<String> {
     }
 
     Ok(output)
+}
+
+/// Reload the configuration file every time `SIGHUP` is received.
+#[cfg(unix)]
+async fn reload_on_sighup(server: Arc<Server>) {
+    use tokio::signal::unix::{signal, SignalKind};
+
+    let mut stream = match signal(SignalKind::hangup()) {
+        Ok(stream) => stream,
+        Err(e) => {
+            error!("Failed to install SIGHUP handler, {e}");
+            return;
+        }
+    };
+    loop {
+        stream.recv().await;
+        info!("Received SIGHUP");
+        server.reload_config();
+    }
 }

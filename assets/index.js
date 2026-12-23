@@ -7301,7 +7301,6 @@ function handleBucketAddShortcut(event) {
     if (sources.length === 0) return;
     event.preventDefault();
     addToBucket(sources);
-    showToast("Added selected items to bucket (B)", "primary");
     return;
   }
   let index = focusedPathIndex();
@@ -7317,7 +7316,6 @@ function handleBucketAddShortcut(event) {
   if (!file) return;
   event.preventDefault();
   addToBucket([joinRootPath(DATA.href, file.name)]);
-  showToast(`Added ${file.name} to bucket (B)`, "primary");
 }
 
 function showToast(message, variant = "primary") {

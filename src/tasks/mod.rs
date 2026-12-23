@@ -57,6 +57,17 @@ pub enum TaskAction {
     Info,
 }
 
+impl TaskAction {
+    /// Stable label value used by the API and metrics.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Copy => "copy",
+            Self::Move => "move",
+            Self::Info => "info",
+        }
+    }
+}
+
 /// How copy/move tasks treat destinations that already exist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -87,6 +98,17 @@ pub enum TaskStatus {
 impl TaskStatus {
     fn finished(self) -> bool {
         matches!(self, Self::Completed | Self::Failed | Self::Canceled)
+    }
+
+    /// Stable label value used by the API and metrics.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Canceled => "canceled",
+        }
     }
 }
 

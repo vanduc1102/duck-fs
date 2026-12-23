@@ -3,6 +3,7 @@
 use crate::auth::{www_authenticate, AccessControl, AccessPaths, AccessPerm, EntryAccess};
 use crate::error::DuckFsErrorCode;
 use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream, SizeLimitedStream};
+use crate::metrics::Metrics;
 use crate::noscript::{detect_noscript, generate_noscript_html};
 use crate::tasks::{ConflictPolicy, TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH};
 use crate::update::{self, UPGRADE_PATH, VERSION_PATH};
@@ -59,6 +60,7 @@ mod files;
 mod helpers;
 mod listing;
 mod locks;
+mod metrics;
 mod paths;
 mod tasks_api;
 mod webdav;
@@ -82,6 +84,7 @@ const BUF_SIZE: usize = 65536;
 const EDITABLE_TEXT_MAX_SIZE: u64 = 4194304; // 4M
 const RESUMABLE_UPLOAD_MIN_SIZE: u64 = 20971520; // 20M
 const HEALTH_CHECK_PATH: &str = "__duck-fs__/health";
+const METRICS_PATH: &str = "__duck-fs__/metrics";
 pub const MAX_SUBPATHS_COUNT: u64 = 1000;
 
 pub struct Server {
@@ -93,6 +96,7 @@ pub struct Server {
     tasks: Arc<TaskManager>,
     upgrading: Arc<AtomicBool>,
     locks: LockManager,
+    metrics: Arc<Metrics>,
 }
 
 impl Server {
@@ -127,7 +131,13 @@ impl Server {
             tasks: Arc::new(TaskManager::new(true)),
             upgrading: Arc::new(AtomicBool::new(false)),
             locks: LockManager::new(),
+            metrics: Arc::new(Metrics::new()),
         })
+    }
+
+    /// Shared metrics handle, also used by the connection loop.
+    pub fn metrics(&self) -> Arc<Metrics> {
+        self.metrics.clone()
     }
 
     pub async fn call(
@@ -136,6 +146,7 @@ impl Server {
         addr: Option<SocketAddr>,
     ) -> Result<Response, hyper::Error> {
         let uri = req.uri().clone();
+        let method = req.method().clone();
         let assets_prefix = &self.assets_prefix;
         let enable_cors = self.args.enable_cors;
         let accept_encoding = req.headers().get(ACCEPT_ENCODING).cloned();
@@ -172,7 +183,22 @@ impl Server {
         if enable_cors {
             add_cors(&mut res);
         }
-        Ok(res)
+
+        self.metrics
+            .record_request(method.as_str(), res.status().as_u16());
+
+        // Count body bytes as they are sent, including streamed file bodies.
+        let metrics = self.metrics.clone();
+        let (parts, body) = res.into_parts();
+        let body = body
+            .map_frame(move |frame| {
+                if let Some(data) = frame.data_ref() {
+                    metrics.add_response_bytes(data.len() as u64);
+                }
+                frame
+            })
+            .boxed();
+        Ok(Response::from_parts(parts, body))
     }
 
     pub async fn handle(self: Arc<Self>, req: Request) -> Result<Response> {
@@ -216,6 +242,26 @@ impl Server {
                     .map(|(_, value)| value.into_owned())
             });
             self.handle_tasks(
+                req,
+                &relative_path,
+                authorization.as_ref(),
+                &request_target,
+                token.as_ref(),
+                &mut res,
+            )
+            .await?;
+            return Ok(res);
+        }
+
+        if relative_path == METRICS_PATH && !self.args.no_metrics {
+            let authorization = req.headers().get(AUTHORIZATION).cloned();
+            let request_target = req.uri().to_string();
+            let token = req.uri().query().and_then(|query| {
+                form_urlencoded::parse(query.as_bytes())
+                    .find(|(key, _)| key == "token")
+                    .map(|(_, value)| value.into_owned())
+            });
+            self.handle_metrics(
                 req,
                 &relative_path,
                 authorization.as_ref(),

@@ -3295,6 +3295,7 @@ let $previewCounter = null;
 let $previewOpenLink = null;
 let $previewPrevBtn = null;
 let $previewNextBtn = null;
+let $previewDeleteBtn = null;
 
 /** @type {number[]} indexes into DATA.paths of the previewable entries */
 let previewEntries = [];
@@ -3324,6 +3325,7 @@ function setupPreview() {
   $previewOpenLink = document.getElementById("previewOpenLink");
   $previewPrevBtn = document.getElementById("previewPrevBtn");
   $previewNextBtn = document.getElementById("previewNextBtn");
+  $previewDeleteBtn = document.getElementById("previewDeleteBtn");
   if (!$previewModal || !$previewStage || !$previewPrevBtn || !$previewNextBtn)
     return;
   $pathsTableBody.addEventListener("click", handlePreviewClick);
@@ -3333,6 +3335,9 @@ function setupPreview() {
   $pathsGrid.addEventListener("error", handleGridThumbError, true);
   $previewPrevBtn.addEventListener("click", () => stepPreview(-1));
   $previewNextBtn.addEventListener("click", () => stepPreview(1));
+  if ($previewDeleteBtn) {
+    $previewDeleteBtn.addEventListener("click", () => deletePreviewItem());
+  }
   $previewModal.addEventListener("keydown", handlePreviewModalKeydown);
   $previewModal.addEventListener("hidden.bs.modal", teardownPreview);
 }
@@ -3460,6 +3465,11 @@ function renderPreview() {
   if ($previewOpenLink) $previewOpenLink.href = url;
   if ($previewPrevBtn) $previewPrevBtn.disabled = previewEntries.length < 2;
   if ($previewNextBtn) $previewNextBtn.disabled = previewEntries.length < 2;
+  if ($previewDeleteBtn) {
+    const canDelete = !!(file && file.allow_delete);
+    $previewDeleteBtn.classList.toggle("hidden", !canDelete);
+    $previewDeleteBtn.disabled = !canDelete;
+  }
 
   if (kind === "image") {
     const img = document.createElement("img");
@@ -3575,13 +3585,49 @@ function resetPreviewStage() {
   $previewStage.replaceChildren();
 }
 
+async function deletePreviewItem() {
+  const file = currentPreviewFile();
+  if (!file || !file.allow_delete) return;
+  const index = previewEntries[previewPosition];
+  const verb = DATA.allow_trash ? "Move to trash" : "Delete";
+  if (!confirm(`${verb} \`${file.name}\`?`)) return;
+  try {
+    await checkAuth();
+    const res = await fetch(newUrl(file.name), { method: "DELETE" });
+    await assertResOK(res);
+    document.getElementById(`addPath${index}`)?.remove();
+    document.getElementById(`gridPath${index}`)?.remove();
+    if (DATA.paths) DATA.paths[index] = null;
+    previewEntries.splice(previewPosition, 1);
+    if (previewEntries.length === 0) {
+      window.bootstrap?.Modal?.getInstance($previewModal)?.hide();
+      updatePathsVisibility();
+      if (DATA.paths && !DATA.paths.some((item) => !!item))
+        setSelectionMode(false);
+      return;
+    }
+    if (previewPosition >= previewEntries.length)
+      previewPosition = previewEntries.length - 1;
+    renderPreview();
+    updatePathsVisibility();
+  } catch (err) {
+    alert(deleteErrorText(file.name, err));
+  }
+}
+
 function handlePreviewModalKeydown(event) {
   if (event.defaultPrevented) return;
   const target = event.target;
   // Let native media controls and embedded documents keep their own keys.
   if (target instanceof Element && target.closest("audio, video, iframe"))
     return;
-  if (event.key === "ArrowLeft") {
+  if (event.key === "Delete" || event.key === "Backspace") {
+    const file = currentPreviewFile();
+    if (file && file.allow_delete) {
+      event.preventDefault();
+      deletePreviewItem();
+    }
+  } else if (event.key === "ArrowLeft") {
     event.preventDefault();
     stepPreview(-1);
   } else if (event.key === "ArrowRight") {

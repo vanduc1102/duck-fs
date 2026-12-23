@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
-use tokio::sync::{Notify, Semaphore};
+use tokio::sync::{broadcast, Notify, Semaphore};
 use walkdir::WalkDir;
 
 /// Path of the task API relative to the served root.
@@ -37,6 +37,9 @@ const MAX_TASKS: usize = 200;
 const MAX_PENDING: usize = 64;
 /// Tasks allowed to work at the same time.
 const MAX_CONCURRENT: usize = 4;
+/// Task updates buffered for event subscribers; a subscriber that falls
+/// further behind is resynchronized with a fresh snapshot.
+const EVENT_BUFFER: usize = 256;
 
 mod copy;
 mod rsync;
@@ -195,6 +198,14 @@ pub struct TaskSnapshot {
     pub finished_at: Option<u64>,
 }
 
+/// A task state change, published to event subscribers.
+#[derive(Debug, Clone)]
+pub struct TaskEvent {
+    /// Owner of the task, so streams can filter updates per user.
+    pub owner: Option<String>,
+    pub task: TaskSnapshot,
+}
+
 /// A validated copy/move request.
 pub struct TaskSpec {
     pub action: TaskAction,
@@ -242,10 +253,11 @@ pub struct Task {
     created_at: u64,
     state: Mutex<TaskState>,
     canceled: AtomicBool,
+    events: broadcast::Sender<TaskEvent>,
 }
 
 impl Task {
-    fn new(id: u64, spec: TaskSpec) -> Self {
+    fn new(id: u64, spec: TaskSpec, events: broadcast::Sender<TaskEvent>) -> Self {
         Self {
             id,
             action: spec.action,
@@ -260,6 +272,7 @@ impl Task {
             created_at: now_ms(),
             state: Mutex::new(TaskState::default()),
             canceled: AtomicBool::new(false),
+            events,
         }
     }
 
@@ -310,93 +323,121 @@ impl Task {
     /// at its next cancellation check.
     pub fn cancel(&self) {
         self.canceled.store(true, Ordering::SeqCst);
-        let mut state = self.state();
-        if state.status.is_none() {
-            state.status = Some(TaskStatus::Canceled);
-            state.finished_at = Some(now_ms());
+        self.update(|state| {
+            if state.status.is_none() {
+                state.status = Some(TaskStatus::Canceled);
+                state.finished_at = Some(now_ms());
+            }
+        });
+    }
+
+    /// Apply a state change and publish the resulting snapshot.
+    fn update(&self, change: impl FnOnce(&mut TaskState)) {
+        {
+            let mut state = self.state();
+            change(&mut state);
         }
+        self.publish();
+    }
+
+    /// Send the current snapshot to event subscribers, if any are listening.
+    fn publish(&self) {
+        if self.events.receiver_count() == 0 {
+            return;
+        }
+        let _ = self.events.send(TaskEvent {
+            owner: self.owner.clone(),
+            task: self.snapshot(),
+        });
     }
 
     fn set_running(&self, engine: Option<&'static str>) {
-        let mut state = self.state();
-        if state.status.is_none() {
-            state.status = Some(TaskStatus::Running);
-            state.started_at = Some(now_ms());
-        }
-        if engine.is_some() {
-            state.engine = engine;
-        }
+        self.update(|state| {
+            if state.status.is_none() {
+                state.status = Some(TaskStatus::Running);
+                state.started_at = Some(now_ms());
+            }
+            if engine.is_some() {
+                state.engine = engine;
+            }
+        });
     }
 
     fn set_engine(&self, engine: Option<&'static str>) {
-        self.state().engine = engine;
+        self.update(|state| state.engine = engine);
     }
 
     fn set_info(&self, info: ItemInfo) {
-        self.state().info = Some(info);
+        self.update(|state| state.info = Some(info));
     }
 
     fn set_totals(&self, bytes_total: u64, files_total: u64) {
-        let mut state = self.state();
-        state.bytes_total = bytes_total;
-        state.files_total = files_total;
-        state.percent = percent_of(state.bytes_done, bytes_total)
-            .or_else(|| percent_of(state.files_done, files_total));
+        self.update(|state| {
+            state.bytes_total = bytes_total;
+            state.files_total = files_total;
+            state.percent = percent_of(state.bytes_done, bytes_total)
+                .or_else(|| percent_of(state.files_done, files_total));
+        });
     }
 
     fn add_bytes(&self, count: u64) {
-        let mut state = self.state();
-        state.bytes_done = state.bytes_done.saturating_add(count);
-        state.percent = percent_of(state.bytes_done, state.bytes_total)
-            .or_else(|| percent_of(state.files_done, state.files_total));
+        self.update(|state| {
+            state.bytes_done = state.bytes_done.saturating_add(count);
+            state.percent = percent_of(state.bytes_done, state.bytes_total)
+                .or_else(|| percent_of(state.files_done, state.files_total));
+        });
     }
 
     fn add_files(&self, count: u64) {
-        let mut state = self.state();
-        state.files_done = state.files_done.saturating_add(count);
-        if state.bytes_total == 0 {
-            state.percent = percent_of(state.files_done, state.files_total);
-        }
+        self.update(|state| {
+            state.files_done = state.files_done.saturating_add(count);
+            if state.bytes_total == 0 {
+                state.percent = percent_of(state.files_done, state.files_total);
+            }
+        });
     }
 
     fn add_skipped(&self, files: u64, bytes: u64) {
-        let mut state = self.state();
-        state.skipped = state.skipped.saturating_add(files);
-        state.bytes_done = state.bytes_done.saturating_add(bytes);
-        state.files_done = state.files_done.saturating_add(files);
-        state.percent = percent_of(state.bytes_done, state.bytes_total)
-            .or_else(|| percent_of(state.files_done, state.files_total));
+        self.update(|state| {
+            state.skipped = state.skipped.saturating_add(files);
+            state.bytes_done = state.bytes_done.saturating_add(bytes);
+            state.files_done = state.files_done.saturating_add(files);
+            state.percent = percent_of(state.bytes_done, state.bytes_total)
+                .or_else(|| percent_of(state.files_done, state.files_total));
+        });
     }
 
     fn set_files(&self, done: u64, total: u64) {
-        let mut state = self.state();
-        state.files_done = done;
-        state.files_total = total;
+        self.update(|state| {
+            state.files_done = done;
+            state.files_total = total;
+        });
     }
 
     fn set_percent(&self, percent: u8) {
-        let mut state = self.state();
-        state.percent = Some(percent.min(100));
+        self.update(|state| state.percent = Some(percent.min(100)));
     }
 
     fn complete(&self) {
-        let mut state = self.state();
-        state.status = Some(TaskStatus::Completed);
-        state.percent = Some(100);
-        if state.bytes_total > 0 {
-            state.bytes_done = state.bytes_total;
-        }
-        if state.files_total > 0 {
-            state.files_done = state.files_total;
-        }
-        state.finished_at = Some(now_ms());
+        self.update(|state| {
+            state.status = Some(TaskStatus::Completed);
+            state.percent = Some(100);
+            if state.bytes_total > 0 {
+                state.bytes_done = state.bytes_total;
+            }
+            if state.files_total > 0 {
+                state.files_done = state.files_total;
+            }
+            state.finished_at = Some(now_ms());
+        });
     }
 
     fn fail(&self, status: TaskStatus, error: Option<String>) {
-        let mut state = self.state();
-        state.status = Some(status);
-        state.error = error;
-        state.finished_at = Some(now_ms());
+        self.update(|state| {
+            state.status = Some(status);
+            state.error = error;
+            state.finished_at = Some(now_ms());
+        });
     }
 }
 
@@ -406,17 +447,37 @@ pub struct TaskManager {
     next_id: AtomicU64,
     rsync: bool,
     finished: Notify,
+    events: broadcast::Sender<TaskEvent>,
 }
 
 impl TaskManager {
     pub fn new(allow_rsync: bool) -> Self {
+        let (events, _) = broadcast::channel(EVENT_BUFFER);
         Self {
             tasks: Mutex::new(IndexMap::new()),
             sem: Arc::new(Semaphore::new(MAX_CONCURRENT)),
             next_id: AtomicU64::new(0),
             rsync: allow_rsync && detect_rsync(),
             finished: Notify::new(),
+            events,
         }
+    }
+
+    /// Subscribe to task state changes.
+    ///
+    /// Subscribe before taking a snapshot so no update can fall between the
+    /// initial state and the events that follow it.
+    pub fn subscribe(&self) -> broadcast::Receiver<TaskEvent> {
+        self.events.subscribe()
+    }
+
+    /// Snapshots of the tasks `user` may see, oldest first.
+    pub fn visible_snapshots(&self, user: Option<&str>) -> Vec<TaskSnapshot> {
+        self.list()
+            .into_iter()
+            .filter(|task| task.is_owned_by(user))
+            .map(|task| task.snapshot())
+            .collect()
     }
 
     /// Schedule a task. Returns `None` when too many tasks are already pending.
@@ -442,10 +503,13 @@ impl TaskManager {
             }
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst) + 1;
-        let task = Arc::new(Task::new(id, spec));
+        let task = Arc::new(Task::new(id, spec, self.events.clone()));
         tasks.insert(id, task.clone());
         drop(tasks);
 
+        // Announce the queued task before the worker can publish its first
+        // state change.
+        task.publish();
         spawn(self.clone(), task.clone());
         Some(task)
     }
@@ -498,7 +562,11 @@ impl TaskManager {
     /// reuse the copy engine and still answer within the request, while large
     /// ones go through [`Self::create`] and are reported through the task API.
     pub async fn run_inline(&self, spec: TaskSpec) -> Result<()> {
-        let task = Task::new(0, spec);
+        // Inline work is not registered in the task list, so it must not be
+        // announced to event subscribers either: give it a private channel
+        // that nobody can subscribe to.
+        let (events, _) = broadcast::channel(1);
+        let task = Task::new(0, spec, events);
         self.run(&task).await
     }
 }

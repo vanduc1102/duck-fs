@@ -5,7 +5,10 @@ use fixtures::{server, Error, TestServer};
 use reqwest::StatusCode;
 use rstest::rstest;
 use serde_json::{json, Value};
+use std::io::{BufRead, BufReader};
 use std::path::Path;
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
 use std::thread::sleep;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -93,6 +96,75 @@ fn create_and_wait_with_conflict(
         }
     }
     Ok(finished)
+}
+
+/// Reads server-sent events from `__duck-fs__/tasks/events` on a helper thread,
+/// so tests can wait for lines with a timeout instead of hanging.
+struct SseClient {
+    lines: Receiver<String>,
+}
+
+impl SseClient {
+    fn connect(server: &TestServer, auth: Option<(&'static str, &'static str)>) -> Self {
+        let url = format!("{}/events", tasks_url(server));
+        let (tx, lines) = mpsc::channel();
+        thread::spawn(move || {
+            let client = match reqwest::blocking::Client::builder()
+                .timeout(Duration::from_secs(60))
+                .build()
+            {
+                Ok(client) => client,
+                Err(_) => return,
+            };
+            let mut request = client.get(url);
+            if let Some((user, pass)) = auth {
+                request = request.basic_auth(user, Some(pass));
+            }
+            let Ok(resp) = request.send() else { return };
+            if !resp.status().is_success() {
+                return;
+            }
+            for line in BufReader::new(resp).lines() {
+                let Ok(line) = line else { return };
+                if tx.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+        Self { lines }
+    }
+
+    /// Wait for the next named event and return its parsed JSON data.
+    fn next_event(&self, name: &str) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut event = String::new();
+        let mut data = String::new();
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "timed out waiting for SSE event `{name}`"
+            );
+            let line = self
+                .lines
+                .recv_timeout(remaining)
+                .unwrap_or_else(|_| panic!("SSE stream ended while waiting for `{name}`"));
+            if line.is_empty() {
+                if event == name {
+                    return serde_json::from_str(&data).expect("SSE data is JSON");
+                }
+                event.clear();
+                data.clear();
+            } else if let Some(value) = line.strip_prefix("event:") {
+                event = value.trim().to_string();
+            } else if let Some(value) = line.strip_prefix("data:") {
+                if !data.is_empty() {
+                    data.push('\n');
+                }
+                data.push_str(value.trim_start());
+            }
+        }
+    }
 }
 
 #[rstest]
@@ -668,6 +740,65 @@ fn task_list_and_detail(
     }
     assert_eq!(status, "completed");
     assert!(server.path().join("prefixed.txt").exists());
+    Ok(())
+}
+
+#[rstest]
+fn task_events_stream_created_and_finished(
+    #[with(&["-A"])] server: TestServer,
+) -> Result<(), Error> {
+    let events = SseClient::connect(&server, None);
+    let snapshot = events.next_event("snapshot");
+    assert!(
+        snapshot.as_array().is_some_and(Vec::is_empty),
+        "connect snapshot is an empty task list: {snapshot}"
+    );
+
+    let resp = create_task(&server, "copy", "/test.txt", "/events-copied.txt")?;
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let created: Value = serde_json::from_str(&resp.text()?)?;
+    let id = created["id"].as_u64().expect("task id");
+
+    let start = Instant::now();
+    let mut finished = None;
+    while finished.is_none() {
+        let task = events.next_event("task");
+        assert_eq!(task["id"], id);
+        assert_eq!(task["action"], "copy");
+        assert_eq!(task["source"], "/test.txt");
+        assert_eq!(task["destination"], "/events-copied.txt");
+        let status = task["status"].as_str().unwrap_or_default();
+        if matches!(status, "completed" | "failed" | "canceled") {
+            finished = Some(task);
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "task events did not finish"
+        );
+    }
+    assert_eq!(finished.unwrap()["status"], "completed");
+    assert!(server.path().join("events-copied.txt").exists());
+
+    // Clients without EventSource still get the same task from polling.
+    let tasks: Value = serde_json::from_str(&reqwest::blocking::get(tasks_url(&server))?.text()?)?;
+    assert!(tasks
+        .as_array()
+        .expect("task list")
+        .iter()
+        .any(|task| task["id"] == id));
+    Ok(())
+}
+
+#[rstest]
+fn task_events_requires_auth(
+    #[with(&["-A", "--auth", "user:pass@/:rw"])] server: TestServer,
+) -> Result<(), Error> {
+    let resp = reqwest::blocking::get(format!("{}/events", tasks_url(&server)))?;
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    let events = SseClient::connect(&server, Some(("user", "pass")));
+    let snapshot = events.next_event("snapshot");
+    assert!(snapshot.as_array().is_some(), "snapshot: {snapshot}");
     Ok(())
 }
 

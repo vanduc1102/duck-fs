@@ -163,6 +163,8 @@ const SESSION_FINISHED_KEY = "duck-fs-session-finished";
 const CLIPBOARD_STORAGE_KEY = "duck-fs-clipboard";
 const NAV_HISTORY_STORAGE_KEY = "duck-fs-nav-history";
 const TASKS_POLL_INTERVAL = 1000;
+const TASKS_SSE_RECONNECT_DELAY = 1000;
+const TASKS_SSE_MAX_RECONNECT_DELAY = 30000;
 
 const TEMP_CLEANUP_GROUPS = [
   {
@@ -479,6 +481,9 @@ let sessionFinished = new Set();
 let ignoredTaskIds = new Set();
 let taskPollInFlight = false;
 let taskPollTimer = null;
+let taskEventSource = null;
+let taskReconnectTimer = null;
+let taskReconnectDelay = TASKS_SSE_RECONNECT_DELAY;
 
 /** @type {string[]} */
 let bucketItems = [];
@@ -597,7 +602,7 @@ async function ready() {
     await setupEditorPage();
   }
 
-  startTaskPolling();
+  startTaskUpdates();
 }
 
 let aboutCheckSeq = 0;
@@ -6124,7 +6129,7 @@ async function startTask(action, source, destination, conflict = "overwrite") {
   await assertResOK(res);
   const task = await res.json();
   registerTask(task);
-  pollTasks().catch(() => {});
+  if (!taskEventSource) pollTasks().catch(() => {});
   return task;
 }
 
@@ -6374,6 +6379,87 @@ function setupTaskUI() {
   }
 }
 
+function supportsEventSource() {
+  return typeof EventSource !== "undefined";
+}
+
+function startTaskUpdates() {
+  if (supportsEventSource()) {
+    connectTaskStream();
+  } else {
+    startTaskPolling();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    if (supportsEventSource()) {
+      if (!taskEventSource && !taskReconnectTimer) connectTaskStream();
+    } else {
+      pollTasks().catch(() => {});
+    }
+  });
+  window.addEventListener("pagehide", stopTaskStream);
+  window.addEventListener("pageshow", () => {
+    if (supportsEventSource() && !taskEventSource && !taskReconnectTimer) {
+      connectTaskStream();
+    }
+  });
+}
+
+function connectTaskStream() {
+  if (taskEventSource) return;
+  const source = new EventSource(`${tasksUrl()}/events`);
+  taskEventSource = source;
+  source.addEventListener("snapshot", (event) => {
+    let tasks;
+    try {
+      tasks = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (Array.isArray(tasks)) processTaskUpdate(tasks);
+  });
+  source.addEventListener("task", (event) => {
+    let task;
+    try {
+      task = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (task && task.id != null) registerTask(task);
+  });
+  source.onopen = () => {
+    taskReconnectDelay = TASKS_SSE_RECONNECT_DELAY;
+  };
+  source.onerror = () => {
+    source.close();
+    if (taskEventSource === source) taskEventSource = null;
+    scheduleTaskReconnect();
+  };
+}
+
+function scheduleTaskReconnect() {
+  if (taskReconnectTimer || document.hidden) return;
+  taskReconnectTimer = setTimeout(() => {
+    taskReconnectTimer = null;
+    connectTaskStream();
+  }, taskReconnectDelay);
+  taskReconnectDelay = Math.min(
+    taskReconnectDelay * 2,
+    TASKS_SSE_MAX_RECONNECT_DELAY,
+  );
+}
+
+function stopTaskStream() {
+  if (taskEventSource) {
+    taskEventSource.close();
+    taskEventSource = null;
+  }
+  if (taskReconnectTimer) {
+    clearTimeout(taskReconnectTimer);
+    taskReconnectTimer = null;
+  }
+}
+
 function startTaskPolling() {
   pollTasks().catch(() => {});
   if (taskPollTimer) clearInterval(taskPollTimer);
@@ -6382,11 +6468,6 @@ function startTaskPolling() {
       pollTasks().catch(() => {});
     }
   }, TASKS_POLL_INTERVAL);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      pollTasks().catch(() => {});
-    }
-  });
 }
 
 async function pollTasks() {
@@ -6457,7 +6538,7 @@ async function cancelTask(id) {
     markTaskFinished(task.id);
   }
   renderTasksUI();
-  pollTasks().catch(() => {});
+  if (!taskEventSource) pollTasks().catch(() => {});
 }
 
 function handleTaskFinished(task) {

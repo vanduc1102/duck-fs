@@ -1,5 +1,6 @@
 use super::helpers::*;
 use super::*;
+use tokio::sync::broadcast;
 
 #[derive(Debug, Deserialize)]
 struct TaskRequest {
@@ -139,13 +140,7 @@ impl Server {
         match (first, second) {
             (None, None) => match method {
                 Method::GET | Method::HEAD => {
-                    let tasks: Vec<TaskSnapshot> = self
-                        .tasks
-                        .list()
-                        .into_iter()
-                        .filter(|task| task.is_owned_by(user.as_deref()))
-                        .map(|task| task.snapshot())
-                        .collect();
+                    let tasks = self.tasks.visible_snapshots(user.as_deref());
                     respond_json(res, StatusCode::OK, &tasks, head_only)?;
                 }
                 Method::POST => {
@@ -165,6 +160,13 @@ impl Server {
                 }
                 _ => DuckFsErrorCode::MethodNotAllowed.respond(res),
             },
+            (Some("events"), None) => {
+                if method != Method::GET {
+                    DuckFsErrorCode::MethodNotAllowed.respond(res);
+                    return Ok(());
+                }
+                self.handle_task_events(user, res)?;
+            }
             (Some(id_part), None) => {
                 let id = match parse_task_id(id_part) {
                     Some(id) => id,
@@ -208,6 +210,56 @@ impl Server {
             }
             _ => DuckFsErrorCode::InvalidPath.respond(res),
         }
+        Ok(())
+    }
+
+    /// Stream task updates as server-sent events: a snapshot on connect,
+    /// then one event per task change and a heartbeat comment when idle.
+    fn handle_task_events(&self, user: Option<String>, res: &mut Response) -> Result<()> {
+        const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(15);
+
+        // Subscribe before the snapshot so no update falls between them.
+        let mut events = self.tasks.subscribe();
+        let manager = self.tasks.clone();
+
+        res.headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
+        res.headers_mut()
+            .typed_insert(CacheControl::new().with_no_cache());
+        res.headers_mut()
+            .insert("X-Accel-Buffering", HeaderValue::from_static("no"));
+        *res.status_mut() = StatusCode::OK;
+
+        let stream = async_stream::stream! {
+            let snapshot = manager.visible_snapshots(user.as_deref());
+            yield Ok::<Bytes, anyhow::Error>(sse_event("snapshot", &sse_json(&snapshot)));
+            let mut heartbeat = tokio::time::interval_at(
+                tokio::time::Instant::now() + HEARTBEAT,
+                HEARTBEAT,
+            );
+            loop {
+                tokio::select! {
+                    received = events.recv() => match received {
+                        Ok(event) => {
+                            if event.owner.as_deref() != user.as_deref() {
+                                continue;
+                            }
+                            yield Ok(sse_event("task", &sse_json(&event.task)));
+                        }
+                        // The subscriber missed updates: resend the full state.
+                        Err(broadcast::error::RecvError::Lagged(_)) => {
+                            let snapshot = manager.visible_snapshots(user.as_deref());
+                            yield Ok(sse_event("snapshot", &sse_json(&snapshot)));
+                        }
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    },
+                    _ = heartbeat.tick() => {
+                        yield Ok(Bytes::from_static(b": heartbeat\n\n"));
+                    }
+                }
+            }
+        };
+        *res.body_mut() = StreamBody::new(stream.map_ok(Frame::data)).boxed();
         Ok(())
     }
 
@@ -462,4 +514,14 @@ impl Server {
         }
         Ok(result)
     }
+}
+
+/// Serialize an SSE payload; the task API only emits JSON-safe values.
+fn sse_json<T: Serialize>(value: &T) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "null".to_string())
+}
+
+/// Format one named SSE event. `data` must not contain newlines.
+fn sse_event(event: &str, data: &str) -> Bytes {
+    Bytes::from(format!("event: {event}\ndata: {data}\n\n"))
 }

@@ -6,7 +6,7 @@ use crate::error::DuckFsErrorCode;
 use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream, SizeLimitedStream};
 use crate::metrics::Metrics;
 use crate::noscript::{detect_noscript, generate_noscript_html};
-use crate::tasks::{ConflictPolicy, TaskAction, TaskManager, TaskSnapshot, TaskSpec, TASKS_PATH};
+use crate::tasks::{ConflictPolicy, TaskAction, TaskManager, TaskSpec, TASKS_PATH};
 use crate::trash::TRASH_PATH;
 use crate::update::{self, UPGRADE_PATH, VERSION_PATH};
 use crate::utils::{

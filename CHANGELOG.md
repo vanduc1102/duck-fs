@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.24] - 2026-12-23
+
+### Changes
+
+- Removed duplicate bucket shortcut toast (#117).
+
 ## [1.0.23] - 2026-12-23
 
 ### Changes

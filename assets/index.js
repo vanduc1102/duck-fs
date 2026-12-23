@@ -1962,6 +1962,7 @@ function handleContextMenuClick(event) {
   if (!$contextMenu) return;
   const button = event.target.closest(".context-menu-item");
   if (!button || !$contextMenu.contains(button)) return;
+  if (button.classList.contains("context-menu-summary")) return;
   if (button.getAttribute("aria-disabled") === "true") return;
   const action = button.dataset.contextAction;
   const target = contextMenuTarget;
@@ -2162,11 +2163,19 @@ function itemContextMenuHtml(index) {
   );
   if (isDir) {
     if (DATA.allow_archive) {
-      parts.push(
-        contextMenuItem("download", ICONS.download, "Download as .zip"),
-        contextMenuItem("download-tar", ICONS.download, "Download as .tar"),
-        contextMenuItem("download-tar-gz", ICONS.download, "Download as .tar.gz"),
-      );
+      parts.push(`
+        <details class="context-menu-group">
+          <summary class="context-menu-item context-menu-summary">
+            ${ICONS.download}<span class="context-menu-label">Download as…</span>
+            <span class="context-menu-caret">▸</span>
+          </summary>
+          <div class="context-menu-submenu">
+            ${contextMenuItem("download", ICONS.download, "Download as .zip")}
+            ${contextMenuItem("download-tar", ICONS.download, "Download as .tar")}
+            ${contextMenuItem("download-tar-gz", ICONS.download, "Download as .tar.gz")}
+          </div>
+        </details>
+      `);
     }
   } else {
     parts.push(contextMenuItem("download", ICONS.download, "Download"));

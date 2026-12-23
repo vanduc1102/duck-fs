@@ -465,6 +465,35 @@ svg {
   color: var(--bs-secondary-color);
 }
 
+.context-menu-group {
+  margin: 0;
+}
+
+.context-menu-group > summary {
+  list-style: none;
+}
+
+.context-menu-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.context-menu-summary {
+  cursor: pointer;
+}
+
+.context-menu-caret {
+  margin-left: auto;
+  color: var(--bs-secondary-color);
+}
+
+.context-menu-submenu {
+  padding-left: 0.35rem;
+}
+
+.context-menu-submenu .context-menu-item {
+  padding-left: 1.4rem;
+}
+
 .context-menu-label {
   flex: 1;
   min-width: 0;

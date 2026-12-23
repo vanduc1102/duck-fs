@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.25] - 2026-12-23
+
+### Changes
+
+- Updated README feature list to reflect current capabilities (#119).
+
 ## [1.0.24] - 2026-12-23
 
 ### Changes

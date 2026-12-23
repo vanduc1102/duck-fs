@@ -1844,6 +1844,29 @@ tr.path-drop-target {
   flex-shrink: 0;
 }
 
+@media (max-width: 576px) {
+  .preview-dialog.modal-fullscreen-sm-down,
+  .modal-fullscreen-sm-down .preview-dialog {
+    max-width: 100%;
+    width: 100%;
+    margin: 0;
+    height: 100%;
+  }
+
+  .preview-body {
+    min-height: calc(100vh - 8rem);
+  }
+
+  .preview-media {
+    max-height: calc(100vh - 10rem);
+  }
+
+  .preview-frame,
+  .preview-text {
+    max-height: calc(100vh - 10rem);
+  }
+}
+
 /* Toasts */
 .toast-container {
   bottom: 0;

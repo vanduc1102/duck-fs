@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.22] - 2026-12-23
+
+### Changes
+
+- Made the bucket remove button a centered icon (#109).
+- Added B shortcut support in the preview modal (#111).
+
 ## [1.0.21] - 2026-12-23
 
 ### Changes

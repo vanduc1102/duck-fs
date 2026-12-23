@@ -6002,12 +6002,18 @@ async function runTransferJobs(action, jobs) {
         );
       }
     }
-    for (const { job, err } of failures) {
-      reportTaskError(action, job.source, job.destination, err);
+    if (failures.length > 0) {
+      alert(
+        failures
+          .map(({ job, err }) =>
+            taskErrorText(action, job.source, job.destination, err),
+          )
+          .join("\\n"),
+      );
     }
   } catch (err) {
     if (jobs.length === 1) {
-      reportTaskError(action, jobs[0].source, jobs[0].destination, err);
+      alert(taskErrorText(action, jobs[0].source, jobs[0].destination, err));
     } else {
       alert(`Failed to ${action} selected items: ${err.message}`);
     }
@@ -6029,29 +6035,25 @@ async function startTask(action, source, destination, conflict = "overwrite") {
   return task;
 }
 
-function reportTaskError(action, source, destination, err) {
+function taskErrorText(action, source, destination, err) {
   const verb = action === "copy" ? "copy" : "move";
   const gerund = action === "copy" ? "copying" : "moving";
   if (err.code === "readonly-descendant") {
-    alert(
-      `Cannot ${verb} \`${source}\`: the directory contains read-only entries`,
-    );
+    return `Cannot ${verb} \`${source}\`: the directory contains read-only entries`;
   } else if (err.code === "upload-disabled" || err.code === "delete-disabled") {
-    alert(`Cannot ${verb} \`${source}\`: ${gerund} is disabled`);
+    return `Cannot ${verb} \`${source}\`: ${gerund} is disabled`;
   } else if (err.code === "too-many-tasks") {
-    alert(
-      `Cannot ${verb} \`${source}\`: too many background tasks are already pending`,
-    );
+    return `Cannot ${verb} \`${source}\`: too many background tasks are already pending`;
   } else if (
     err.code === "invalid-task" ||
     err.code === "invalid-path" ||
     err.code === "invalid-destination"
   ) {
-    alert(`Cannot ${verb} \`${source}\` to \`${destination}\`: ${err.message}`);
+    return `Cannot ${verb} \`${source}\` to \`${destination}\`: ${err.message}`;
   } else if (err.code === "forbidden") {
-    alert(`Cannot ${verb} \`${source}\`: ${err.message}`);
+    return `Cannot ${verb} \`${source}\`: ${err.message}`;
   } else {
-    alert(`Cannot ${verb} \`${source}\` to \`${destination}\`, ${err.message}`);
+    return `Cannot ${verb} \`${source}\` to \`${destination}\`, ${err.message}`;
   }
 }
 

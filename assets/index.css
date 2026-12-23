@@ -1862,6 +1862,18 @@ tr.path-drop-target {
   height: 20px;
 }
 
+.bucket-remove-btn {
+  width: 2rem;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-size: 1.1rem;
+}
+
 @media (max-width: 576px) {
   .preview-dialog.modal-fullscreen-sm-down,
   .modal-fullscreen-sm-down .preview-dialog {

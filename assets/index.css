@@ -1900,7 +1900,7 @@ tr.path-drop-target {
 /* Toasts */
 .toast-container {
   bottom: 0;
-  z-index: 1080;
+  z-index: 2000;
 }
 
 body.has-status-bar .toast-container {

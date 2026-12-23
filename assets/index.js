@@ -3677,6 +3677,18 @@ function handlePreviewModalKeydown(event) {
     if (file) {
       event.preventDefault();
       addToBucket([joinRootPath(DATA.href, file.name)]);
+      if ($previewBucketBtn) {
+        const original = $previewBucketBtn.innerHTML;
+        $previewBucketBtn.innerHTML =
+          '<span class="d-none d-sm-inline">Added</span>';
+        $previewBucketBtn.classList.add("btn-success");
+        $previewBucketBtn.classList.remove("btn-outline-primary");
+        window.setTimeout(() => {
+          $previewBucketBtn.innerHTML = original;
+          $previewBucketBtn.classList.remove("btn-success");
+          $previewBucketBtn.classList.add("btn-outline-primary");
+        }, 1000);
+      }
     }
     return;
   }

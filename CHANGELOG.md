@@ -25,6 +25,8 @@ All notable changes to this project will be documented in this file.
 ### Bug Fixes
 
 - Gated Unix-only imports in auth tests so the suite builds on Windows (#53).
+- Removed pagination from directory listings, restoring complete filesystem listings (#70).
+- Consolidated failure reporting for partial delete, copy, and paste into a list of failed items (#71).
 
 ### Documentation
 

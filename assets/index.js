@@ -2055,6 +2055,239 @@ function backgroundContextMenuHtml() {
   return parts.join("");
 }
 
+/* Keyboard shortcuts */
+
+const SHORTCUT_TYPING_SELECTOR =
+  "textarea, select, [contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only'], input:not([type='checkbox']):not([type='radio'])";
+
+/**
+ * Whether the event target is a field that consumes plain keystrokes.
+ * @param {EventTarget|null} target
+ */
+function isTypingTarget(target) {
+  if (!(target instanceof Element)) return false;
+  if (target.isContentEditable) return true;
+  return !!target.closest(SHORTCUT_TYPING_SELECTOR);
+}
+
+function isOverlayOpen() {
+  return (
+    isContextMenuOpen() ||
+    !!document.querySelector(".modal.show, .offcanvas.show")
+  );
+}
+
+function selectablePathsExist() {
+  return (
+    Array.isArray(DATA.paths) &&
+    DATA.paths.some((file) => file && (file.allow_upload || file.allow_delete))
+  );
+}
+
+/**
+ * Row/card elements of the listing currently on screen, in DOM order.
+ * @returns {Element[]}
+ */
+function visiblePathContainers() {
+  if (viewMode === "grid") {
+    return $pathsGrid
+      ? [...$pathsGrid.querySelectorAll(".path-card[data-path-index]")]
+      : [];
+  }
+  return $pathsTableBody
+    ? [...$pathsTableBody.querySelectorAll("tr[data-path-index]")]
+    : [];
+}
+
+function focusedPathContainer() {
+  const active = document.activeElement;
+  if (!(active instanceof Element)) return null;
+  return active.closest("tr[data-path-index], .path-card[data-path-index]");
+}
+
+/**
+ * Index of the entry holding keyboard focus, or null.
+ * @returns {number|null}
+ */
+function focusedPathIndex() {
+  const container = focusedPathContainer();
+  if (!container || !DATA.paths) return null;
+  const index = Number(container.dataset.pathIndex);
+  return Number.isInteger(index) && DATA.paths[index] ? index : null;
+}
+
+function setupKeyboardShortcuts() {
+  document.addEventListener("keydown", handleKeyboardShortcut);
+}
+
+function handleKeyboardShortcut(event) {
+  if (!DATA || DATA.kind !== "Index") return;
+  if (event.defaultPrevented || event.isComposing) return;
+  if (event.altKey || isOverlayOpen()) return;
+  if (isTypingTarget(event.target)) return;
+  if (event.ctrlKey || event.metaKey) {
+    if (event.shiftKey) return;
+    switch (event.key.toLowerCase()) {
+      case "a":
+        return handleSelectAllShortcut(event);
+      case "c":
+        return handleCopyShortcut(event);
+      case "x":
+        return handleCutShortcut(event);
+      case "v":
+        return handlePasteShortcut(event);
+      default:
+        return;
+    }
+  }
+  switch (event.key) {
+    case "Delete":
+    case "Backspace":
+      return handleDeleteShortcut(event);
+    case "F2":
+      return handleRenameShortcut(event);
+    case "Enter":
+      return handleOpenShortcut(event);
+    case "Escape":
+      return handleEscapeShortcut(event);
+    case "ArrowDown":
+    case "ArrowUp":
+    case "ArrowLeft":
+    case "ArrowRight":
+      return handleArrowShortcut(event);
+  }
+}
+
+function handleSelectAllShortcut(event) {
+  if (!selectablePathsExist()) return;
+  event.preventDefault();
+  selectAllPaths();
+}
+
+function handleCopyShortcut(event) {
+  if (selectionMode && selectedIndexes.size > 0) {
+    const entries = selectedEntries();
+    if (!entries.every(({ file }) => file.allow_upload)) return;
+    event.preventDefault();
+    copySelectedPaths();
+    return;
+  }
+  const index = focusedPathIndex();
+  if (index == null || !DATA.paths[index].allow_upload) return;
+  event.preventDefault();
+  copyPath(index);
+}
+
+function handleCutShortcut(event) {
+  if (selectionMode && selectedIndexes.size > 0) {
+    const entries = selectedEntries();
+    if (!entries.every(({ file }) => file.allow_upload && file.allow_delete))
+      return;
+    event.preventDefault();
+    moveSelectedPaths();
+    return;
+  }
+  const index = focusedPathIndex();
+  if (index == null) return;
+  const file = DATA.paths[index];
+  if (!file.allow_upload || !file.allow_delete) return;
+  event.preventDefault();
+  movePath(index);
+}
+
+function handlePasteShortcut(event) {
+  if (!DATA.allow_upload || clipboardSources().length === 0) return;
+  event.preventDefault();
+  pasteClipboard();
+}
+
+function handleDeleteShortcut(event) {
+  if (selectionMode && selectedIndexes.size > 0) {
+    const entries = selectedEntries();
+    if (!entries.every(({ file }) => file.allow_delete)) return;
+    event.preventDefault();
+    deleteSelectedPaths();
+    return;
+  }
+  const index = focusedPathIndex();
+  if (index == null || !DATA.paths[index].allow_delete) return;
+  event.preventDefault();
+  deletePath(index);
+}
+
+function handleRenameShortcut(event) {
+  if (selectionMode && selectedIndexes.size > 0) {
+    const entries = selectedEntries();
+    if (!entries.every(({ file }) => canRenameFile(file))) return;
+    event.preventDefault();
+    renameSelectedPaths();
+    return;
+  }
+  const index = focusedPathIndex();
+  if (index == null || !canRenameFile(DATA.paths[index])) return;
+  event.preventDefault();
+  openRenameModal(index);
+}
+
+function handleOpenShortcut(event) {
+  const container = focusedPathContainer();
+  if (!container || document.activeElement !== container) return;
+  const index = focusedPathIndex();
+  if (index == null) return;
+  event.preventDefault();
+  openPath(index);
+}
+
+function handleEscapeShortcut(event) {
+  if (selectionMode) {
+    event.preventDefault();
+    if (selectedIndexes.size > 0) deselectAllPaths();
+    else setSelectionMode(false);
+    return;
+  }
+  const container = focusedPathContainer();
+  if (container) {
+    event.preventDefault();
+    container.blur();
+  }
+}
+
+function gridColumnCount() {
+  if (!$pathsGrid) return 1;
+  const template = getComputedStyle($pathsGrid).gridTemplateColumns;
+  const count = template
+    .split(" ")
+    .filter((value) => value && value !== "none").length;
+  return Math.max(1, count);
+}
+
+function handleArrowShortcut(event) {
+  const containers = visiblePathContainers();
+  if (containers.length === 0) return;
+  const current = containers.indexOf(focusedPathContainer());
+  let step = 0;
+  if (viewMode === "grid") {
+    const columns = gridColumnCount();
+    if (event.key === "ArrowRight") step = 1;
+    else if (event.key === "ArrowLeft") step = -1;
+    else if (event.key === "ArrowDown") step = columns;
+    else if (event.key === "ArrowUp") step = -columns;
+  } else if (event.key === "ArrowDown") {
+    step = 1;
+  } else if (event.key === "ArrowUp") {
+    step = -1;
+  }
+  if (step === 0) return;
+  event.preventDefault();
+  const next =
+    current < 0
+      ? step > 0
+        ? 0
+        : containers.length - 1
+      : Math.min(containers.length - 1, Math.max(0, current + step));
+  containers[next].focus();
+}
+
 class Uploader {
   /**
    *
@@ -2362,6 +2595,7 @@ async function setupIndexPage() {
   setupSelectionMode();
   setupContextMenu();
   setupPreview();
+  setupKeyboardShortcuts();
 
   if (DATA.user) {
     setupDownloadWithToken();

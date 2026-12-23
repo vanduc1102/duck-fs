@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.21] - 2026-12-23
+
+### Changes
+
+- Made the bucket add shortcut more robust and discoverable (#107).
+
 ## [1.0.20] - 2026-12-23
 
 ### Features

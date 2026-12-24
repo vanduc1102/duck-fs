@@ -7332,7 +7332,7 @@ function showToast(message, variant = "primary") {
     </div>`;
   $toastContainer.appendChild(el);
   el.addEventListener("hidden.bs.toast", () => el.remove());
-  const toast = new bootstrap.Toast(el, { delay: 4000 });
+  const toast = new bootstrap.Toast(el, { delay: 2000 });
   toast.show();
 }
 

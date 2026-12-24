@@ -663,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "duck-fs"
-version = "1.0.25"
+version = "1.0.26"
 dependencies = [
  "alphanumeric-sort",
  "anyhow",

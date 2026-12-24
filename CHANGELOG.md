@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.26] - 2026-12-24
+
+### Changes
+
+- Raised toast z-index above modals (#113).
+- Made bucket remove button a centered icon (#109).
+- Added B shortcut support in the preview modal (#111).
+- Showed bucket feedback inside the preview modal (#115).
+- Set toast timeout to 2s and moved toast to top on mobile (#121).
+
 ## [1.0.25] - 2026-12-23
 
 ### Changes

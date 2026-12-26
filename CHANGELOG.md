@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.29] - 2026-12-26
+
+### Changes
+
+- Avoid restarting the task status spinner on every poll (#134).
+
 ## [1.0.28] - 2026-12-26
 
 ### Changes

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to build and release (for example v1.0.27)'
+        description: 'Tag to build and release (for example v1.0.28)'
         required: true
         type: string
 

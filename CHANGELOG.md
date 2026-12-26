@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.28] - 2026-12-26
+
+### Changes
+
+- Reworked bucket Cut/Copy actions to use the standard copy/move flow (#130).
+- Documented the local development server command in the README (#132).
+
 ## [1.0.27] - 2026-12-26
 
 ### Changes

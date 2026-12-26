@@ -6803,7 +6803,10 @@ function renderStatusBar() {
         : "progress-bar";
     const progressWidth = overall == null ? 100 : overall;
     if ($taskStatusIcon) {
-      $taskStatusIcon.innerHTML = statusIconHtml(primary.status);
+      const iconHtml = statusIconHtml(primary.status);
+      if ($taskStatusIcon.innerHTML.trim() !== iconHtml.trim()) {
+        $taskStatusIcon.innerHTML = iconHtml;
+      }
     }
     if ($taskStatusSummary) {
       $taskStatusSummary.innerHTML = `
@@ -6830,7 +6833,10 @@ function renderStatusBar() {
     }
     const subtitle = taskMetaText(latest);
     if ($taskStatusIcon) {
-      $taskStatusIcon.innerHTML = statusIconHtml(latest.status);
+      const iconHtml = statusIconHtml(latest.status);
+      if ($taskStatusIcon.innerHTML.trim() !== iconHtml.trim()) {
+        $taskStatusIcon.innerHTML = iconHtml;
+      }
     }
     if ($taskStatusSummary) {
       $taskStatusSummary.innerHTML = `

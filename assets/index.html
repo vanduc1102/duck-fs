@@ -216,6 +216,13 @@
             </svg>
             <span class="d-none d-sm-inline">Delete</span>
           </button>
+          <button type="button" class="btn btn-sm btn-outline-primary severity severity-primary bulk-action-btn" data-selection-action="bucket" title="Add selected to bucket" aria-label="Add selected to bucket" disabled>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-plus-circle" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
+              <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
+            </svg>
+            <span class="d-none d-sm-inline">Bucket</span>
+          </button>
           <button type="button" class="btn btn-sm btn-outline-secondary severity severity-secondary" id="selectionDoneBtn" title="Exit selection mode">Done</button>
         </div>
       </div>
@@ -736,7 +743,9 @@
           <button type="button" class="btn btn-sm btn-outline-danger" id="bucketDeleteBtn">Delete all</button>
           <button type="button" class="btn btn-sm btn-outline-warning" id="bucketMoveBtn">Move to new folder</button>
           <button type="button" class="btn btn-sm btn-outline-primary" id="bucketCopyBtn">Copy to new folder</button>
+          <button type="button" class="btn btn-sm btn-outline-info" id="bucketRenameBtn">Rename all</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" id="bucketClearBtn">Clear</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
         </div>
       </div>
     </div>

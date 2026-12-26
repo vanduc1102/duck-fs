@@ -485,14 +485,23 @@ let taskEventSource = null;
 let taskReconnectTimer = null;
 let taskReconnectDelay = TASKS_SSE_RECONNECT_DELAY;
 
-/** @type {string[]} */
+/** @type {{ path: string, dir: boolean }[]} */
 let bucketItems = [];
 try {
-  bucketItems = JSON.parse(localStorage.getItem("duck-fs-bucket") || "[]") || [];
+  const raw = JSON.parse(localStorage.getItem("duck-fs-bucket") || "[]");
+  bucketItems = Array.isArray(raw)
+    ? raw
+        .map((item) => {
+          if (typeof item === "string") return { path: item, dir: false };
+          if (item && typeof item.path === "string")
+            return { path: item.path, dir: !!item.dir };
+          return null;
+        })
+        .filter(Boolean)
+    : [];
 } catch {
   bucketItems = [];
 }
-if (!Array.isArray(bucketItems)) bucketItems = [];
 
 let bucketViewMode = "list";
 try {
@@ -1198,6 +1207,7 @@ function setupSelectionMode() {
       else if (action === "move") moveSelectedPaths();
       else if (action === "rename") renameSelectedPaths();
       else if (action === "delete") deleteSelectedPaths();
+      else if (action === "bucket") addSelectedToBucket();
     });
   });
   $pathsTableBody.addEventListener("change", handlePathSelectionChange);
@@ -1303,6 +1313,7 @@ function updateSelectionUI() {
   setBulkActionState("move", canMove, entries.length);
   setBulkActionState("rename", canRename, entries.length);
   setBulkActionState("delete", canDelete, entries.length);
+  setBulkActionState("bucket", entries.length > 0, entries.length);
 }
 
 function setBulkActionState(action, enabled, count) {
@@ -1327,6 +1338,15 @@ function setBulkActionState(action, enabled, count) {
 function selectedRootPaths() {
   return selectedEntries().map(({ file }) =>
     joinRootPath(DATA.href, file.name),
+  );
+}
+
+function addSelectedToBucket() {
+  addToBucket(
+    selectedEntries().map(({ file }) => ({
+      path: joinRootPath(DATA.href, file.name),
+      dir: isDirectoryPathType(file.path_type),
+    })),
   );
 }
 
@@ -2068,7 +2088,22 @@ function runContextMenuAction(action, target) {
       break;
     case "bucket-add": {
       const file = DATA.paths && DATA.paths[target.index];
-      if (file) addToBucket([joinRootPath(DATA.href, file.name)]);
+      if (file)
+        addToBucket([
+          {
+            path: joinRootPath(DATA.href, file.name),
+            dir: isDirectoryPathType(file.path_type),
+          },
+        ]);
+      break;
+    }
+    case "bucket-add-selected": {
+      addToBucket(
+        selectedEntries().map(({ file }) => ({
+          path: joinRootPath(DATA.href, file.name),
+          dir: isDirectoryPathType(file.path_type),
+        })),
+      );
       break;
     }
     case "upload":
@@ -2321,6 +2356,11 @@ function selectionContextMenuHtml(index) {
         ? `Delete ${entries.length} selected item${entries.length === 1 ? "" : "s"}`
         : "Cannot delete: some selected items are read-only",
       danger: true,
+    }),
+  );
+  parts.push(
+    contextMenuItem("bucket-add-selected", ICONS.copy, "Add selected to bucket", {
+      title: `Add ${entries.length} selected item${entries.length === 1 ? "" : "s"} to bucket`,
     }),
   );
   parts.push(contextMenuSeparator());
@@ -3676,7 +3716,12 @@ function handlePreviewModalKeydown(event) {
     const file = currentPreviewFile();
     if (file) {
       event.preventDefault();
-      addToBucket([joinRootPath(DATA.href, file.name)]);
+      addToBucket([
+        {
+          path: joinRootPath(DATA.href, file.name),
+          dir: isDirectoryPathType(file.path_type),
+        },
+      ]);
       if ($previewBucketBtn) {
         const original = $previewBucketBtn.innerHTML;
         $previewBucketBtn.innerHTML =
@@ -7065,6 +7110,9 @@ function setupBucketUI() {
   document.getElementById("bucketCopyBtn")?.addEventListener("click", async () => {
     await bucketCopyToNewFolder();
   });
+  document.getElementById("bucketRenameBtn")?.addEventListener("click", async () => {
+    await bucketRenameAll();
+  });
   renderBucketList();
 }
 
@@ -7084,13 +7132,15 @@ function updateBucketBadge() {
   $btn.classList.toggle("btn-outline-primary", count === 0);
 }
 
-function addToBucket(paths) {
+function addToBucket(entries) {
   let added = 0;
-  for (const p of paths) {
-    if (p && !bucketItems.includes(p)) {
-      bucketItems.push(p);
-      added++;
-    }
+  for (const entry of entries || []) {
+    const path =
+      typeof entry === "string" ? entry : entry && entry.path;
+    const dir = typeof entry === "string" ? false : !!(entry && entry.dir);
+    if (!path || bucketItems.some((item) => item.path === path)) continue;
+    bucketItems.push({ path, dir });
+    added++;
   }
   if (added > 0) {
     bucketSave();
@@ -7103,7 +7153,7 @@ function addToBucket(paths) {
 }
 
 function removeFromBucket(path) {
-  bucketItems = bucketItems.filter((item) => item !== path);
+  bucketItems = bucketItems.filter((item) => item.path !== path);
   bucketSave();
   updateBucketBadge();
   renderBucketList();
@@ -7123,8 +7173,8 @@ function renderBucketList() {
   if (!$list) return;
   const filter = bucketFilterText.trim().toLowerCase();
   const visible = bucketItems
-    .map((path, idx) => ({ path, idx }))
-    .filter(({ path }) => !filter || path.toLowerCase().includes(filter));
+    .map((item, idx) => ({ item, idx }))
+    .filter(({ item }) => !filter || item.path.toLowerCase().includes(filter));
   if (bucketItems.length === 0) {
     $list.innerHTML = "";
     $list.className = "list-group";
@@ -7149,12 +7199,13 @@ function renderBucketList() {
   if (bucketViewMode === "grid") {
     $list.className = "row g-2 list-unstyled mb-0";
     $list.innerHTML = visible
-      .map(({ path, idx }) => {
-        const kind = previewKind({ path_type: "File", name: path });
+      .map(({ item, idx }) => {
+        const path = item.path;
+        const kind = previewKind({ path_type: item.dir ? "Dir" : "File", name: path });
         const thumb =
           kind === "image"
             ? `<img class="bucket-thumb rounded" src="${escapeHtml(pathUrl(path))}" alt="" loading="lazy" decoding="async">`
-            : `<span class="bucket-icon">${getPathSvg("File")}</span>`;
+            : `<span class="bucket-icon">${getPathSvg(item.dir ? "Dir" : "File")}</span>`;
         return `
       <div class="col-6 col-md-4 col-lg-3">
         <div class="card h-100 bucket-card">
@@ -7172,12 +7223,13 @@ function renderBucketList() {
   } else {
     $list.className = "list-group";
     $list.innerHTML = visible
-      .map(({ path, idx }) => {
-        const kind = previewKind({ path_type: "File", name: path });
+      .map(({ item, idx }) => {
+        const path = item.path;
+        const kind = previewKind({ path_type: item.dir ? "Dir" : "File", name: path });
         const thumb =
           kind === "image"
             ? `<img class="bucket-thumb-sm rounded" src="${escapeHtml(pathUrl(path))}" alt="" loading="lazy" decoding="async">`
-            : getPathSvg("File");
+            : getPathSvg(item.dir ? "Dir" : "File");
         return `
       <li class="list-group-item d-flex align-items-center gap-2">
         ${thumb}
@@ -7191,12 +7243,11 @@ function renderBucketList() {
     btn.addEventListener("click", () => {
       const index = Number(btn.dataset.index);
       if (Number.isInteger(index) && bucketItems[index]) {
-        removeFromBucket(bucketItems[index]);
+        removeFromBucket(bucketItems[index].path);
       }
     });
   });
 }
-
 
 async function bucketDelete() {
   if (bucketItems.length === 0) return;
@@ -7209,7 +7260,8 @@ async function bucketDelete() {
   }
   const failures = [];
   const removed = [];
-  for (const path of [...bucketItems]) {
+  for (const item of [...bucketItems]) {
+    const path = item.path;
     try {
       const res = await fetch(pathUrl(path), { method: "DELETE" });
       await assertResOK(res);
@@ -7218,7 +7270,7 @@ async function bucketDelete() {
       failures.push(`${path}: ${err.message}`);
     }
   }
-  bucketItems = bucketItems.filter((p) => !removed.includes(p));
+  bucketItems = bucketItems.filter((item) => !removed.includes(item.path));
   bucketSave();
   updateBucketBadge();
   renderBucketList();
@@ -7252,11 +7304,10 @@ async function bucketMoveToNewFolder() {
     alert(createFolderErrorText(name, err));
     return;
   }
-  const jobs = bucketItems.map((source) => ({
-    source,
-    destination: `${joinRootPath(DATA.href, name)}/${rootPathBaseName(source)}`,
+  const jobs = bucketItems.map((item) => ({
+    source: item.path,
+    destination: `${joinRootPath(DATA.href, name)}/${rootPathBaseName(item.path)}`,
   }));
-  // normalize destination (remove double slash)
   for (const job of jobs) {
     job.destination = job.destination.replace(/\/\//g, "/");
   }
@@ -7280,14 +7331,44 @@ async function bucketCopyToNewFolder() {
     alert(createFolderErrorText(name, err));
     return;
   }
-  const jobs = bucketItems.map((source) => ({
-    source,
-    destination: `${joinRootPath(DATA.href, name)}/${rootPathBaseName(source)}`,
+  const jobs = bucketItems.map((item) => ({
+    source: item.path,
+    destination: `${joinRootPath(DATA.href, name)}/${rootPathBaseName(item.path)}`,
   }));
   for (const job of jobs) {
     job.destination = job.destination.replace(/\/\//g, "/");
   }
   await runTransferJobs("copy", jobs);
+  bucketItems = [];
+  bucketSave();
+  updateBucketBadge();
+  renderBucketList();
+}
+
+async function bucketRenameAll() {
+  if (bucketItems.length === 0) return;
+  const find = prompt("Find text in names (leave blank to add a prefix)");
+  if (find === null) return;
+  const replace = prompt("Replace with") || "";
+  const jobs = [];
+  for (const item of bucketItems) {
+    const path = item.path;
+    const dir = path.substring(0, path.lastIndexOf("/") + 1);
+    const base = rootPathBaseName(path);
+    let newBase = base;
+    if (find === "") {
+      newBase = replace + base;
+    } else {
+      newBase = base.split(find).join(replace);
+    }
+    if (!newBase || newBase === base) continue;
+    jobs.push({ source: path, destination: `${dir}${newBase}` });
+  }
+  if (jobs.length === 0) {
+    alert("No items would be renamed");
+    return;
+  }
+  await runTransferJobs("move", jobs);
   bucketItems = [];
   bucketSave();
   updateBucketBadge();

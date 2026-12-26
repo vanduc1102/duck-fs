@@ -741,8 +741,18 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-sm btn-outline-danger" id="bucketDeleteBtn">Delete all</button>
-          <button type="button" class="btn btn-sm btn-outline-warning" id="bucketMoveBtn">Move to new folder</button>
-          <button type="button" class="btn btn-sm btn-outline-primary" id="bucketCopyBtn">Copy to new folder</button>
+          <button type="button" class="btn btn-sm btn-outline-warning" id="bucketCutBtn" title="Cut selected items to clipboard">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-scissors" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3.5 3.5c-.614-.884-.074-1.962.858-2.5L8 7.226 11.642 1c.932.538 1.472 1.616.858 2.5L8.81 8.61l1.556 2.661a2.5 2.5 0 1 1-.794.637L8 9.73l-1.572 2.177a2.5 2.5 0 1 1-.794-.637L7.19 8.61zm2.5 10a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0m7 0a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0" />
+            </svg>
+            <span class="d-none d-sm-inline">Cut</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="bucketCopyBtn" title="Copy selected items to clipboard">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-copy" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z" />
+            </svg>
+            <span class="d-none d-sm-inline">Copy</span>
+          </button>
           <button type="button" class="btn btn-sm btn-outline-info" id="bucketRenameBtn">Rename all</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" id="bucketClearBtn">Clear</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>

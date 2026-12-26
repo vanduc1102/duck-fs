@@ -7104,11 +7104,11 @@ function setupBucketUI() {
   document.getElementById("bucketDeleteBtn")?.addEventListener("click", async () => {
     await bucketDelete();
   });
-  document.getElementById("bucketMoveBtn")?.addEventListener("click", async () => {
-    await bucketMoveToNewFolder();
+  document.getElementById("bucketCutBtn")?.addEventListener("click", () => {
+    bucketCut();
   });
-  document.getElementById("bucketCopyBtn")?.addEventListener("click", async () => {
-    await bucketCopyToNewFolder();
+  document.getElementById("bucketCopyBtn")?.addEventListener("click", () => {
+    bucketCopy();
   });
   document.getElementById("bucketRenameBtn")?.addEventListener("click", async () => {
     await bucketRenameAll();
@@ -7343,6 +7343,34 @@ async function bucketCopyToNewFolder() {
   bucketSave();
   updateBucketBadge();
   renderBucketList();
+}
+
+function bucketCut() {
+  const sources = bucketItems.map((item) => item.path);
+  setClipboard("move", sources);
+  bucketItems = [];
+  bucketSave();
+  updateBucketBadge();
+  renderBucketList();
+  showToast(
+    `Cut ${sources.length} item${sources.length === 1 ? "" : "s"}. Navigate to a destination and click Paste.`,
+    "primary",
+  );
+  window.bootstrap?.Modal?.getInstance(document.getElementById("bucketModal"))?.hide();
+}
+
+function bucketCopy() {
+  const sources = bucketItems.map((item) => item.path);
+  setClipboard("copy", sources);
+  bucketItems = [];
+  bucketSave();
+  updateBucketBadge();
+  renderBucketList();
+  showToast(
+    `Copied ${sources.length} item${sources.length === 1 ? "" : "s"}. Navigate to a destination and click Paste.`,
+    "primary",
+  );
+  window.bootstrap?.Modal?.getInstance(document.getElementById("bucketModal"))?.hide();
 }
 
 async function bucketRenameAll() {

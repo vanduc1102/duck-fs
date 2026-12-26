@@ -183,6 +183,25 @@ and error codes.
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 | [AGENTS.md](AGENTS.md) | Repository conventions and contributor workflow for coding agents |
 
+## Local development server
+
+Run the server from the repository root:
+
+```sh
+cargo run -- . -b 127.0.0.1 -p 8080 -A --trash
+```
+
+- `.` serves the current directory.
+- `-A` enables all operations (uploads, deletes, search, archives, hashes).
+- `--trash` enables the trash panel.
+- `-p 8080` sets the port (default is `5000`).
+
+Or use the already-built binary:
+
+```sh
+./target/debug/duck-fs . -b 127.0.0.1 -p 8080 -A --trash
+```
+
 ## Development
 
 Install Rust components and run all local quality checks:

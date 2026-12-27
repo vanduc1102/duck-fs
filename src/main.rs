@@ -56,6 +56,29 @@ async fn main() -> Result<()> {
         print_completions(*generator, &mut cmd);
         return Ok(());
     }
+    if matches.subcommand_name() == Some("version") {
+        println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    let update_requested =
+        matches.get_flag("update") || matches.subcommand_name() == Some("update");
+    if update_requested {
+        match update::upgrade_to_latest().await {
+            Ok(result) => {
+                match result.status.as_str() {
+                    "upgraded" => {
+                        println!("duck-fs updated to {} (restart required)", result.version)
+                    }
+                    "up-to-date" => {
+                        println!("duck-fs is up to date ({})", result.version)
+                    }
+                    other => println!("duck-fs update status: {other}"),
+                }
+                return Ok(());
+            }
+            Err(err) => return Err(err.context("Failed to update duck-fs")),
+        }
+    }
     let mut args = Args::parse(&matches)?;
     logger::init(args.log_file.clone()).map_err(|e| anyhow!("Failed to init logger, {e}"))?;
     let (new_addrs, print_addrs) = check_addrs(&args)?;

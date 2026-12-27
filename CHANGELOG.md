@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.32] - 2026-12-27
+
+### Changes
+
+- Added `update` and `version` CLI commands (and `--update` flag) for self-upgrade and version output.
+
 ## [1.0.31] - 2026-12-27
 
 ### Changes

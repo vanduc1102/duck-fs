@@ -280,6 +280,18 @@ pub fn build_cli() -> Command {
                 .value_name("shell")
                 .value_parser(value_parser!(Shell))
                 .help("Print shell completion script for <shell>"),
+        )
+        .arg(
+            Arg::new("update")
+                .long("update")
+                .action(ArgAction::SetTrue)
+                .help("Update duck-fs to the latest release and exit"),
+        )
+        .subcommand(
+            Command::new("update").about("Update duck-fs to the latest release"),
+        )
+        .subcommand(
+            Command::new("version").about("Print version information and exit"),
         );
 
     #[cfg(feature = "tls")]

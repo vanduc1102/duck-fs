@@ -6,7 +6,6 @@ authors = ["sigoden <sigoden@gmail.com>"]
 description = "A fast, self-contained file server with a web UI, WebDAV, access control, and background tasks"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/vanduc1102/duck-fs"
-homepage = "https://github.com/vanduc1102/duck-fs"
 documentation = "https://github.com/vanduc1102/duck-fs/blob/main/docs/usage.md"
 readme = "README.md"
 categories = ["command-line-utilities", "web-programming::http-server"]

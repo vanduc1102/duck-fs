@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.30] - 2026-12-27
+
+### Changes
+
+- Polished crates.io metadata and GHCR install documentation (#136).
+- Removed redundant homepage metadata field (#138).
+
 ## [1.0.29] - 2026-12-26
 
 ### Changes

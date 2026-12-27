@@ -82,6 +82,28 @@ copy/move tasks when available.
 cargo install --git https://github.com/vanduc1102/duck-fs --locked --force
 ```
 
+### Install from crates.io
+
+Once published, you can install the latest release with Cargo:
+
+```sh
+cargo install duck-fs --locked
+```
+
+### Run with Docker
+
+A container image is published to GitHub Container Registry:
+
+```sh
+docker run --rm -p 8080:8080 ghcr.io/vanduc1102/duck-fs:latest /data
+```
+
+Mount a host directory to `/data` and add flags as needed, for example:
+
+```sh
+docker run --rm -p 8080:8080 -v "$PWD:/data" ghcr.io/vanduc1102/duck-fs:latest -A /data
+```
+
 ### Download a binary
 
 Download the archive for your platform from

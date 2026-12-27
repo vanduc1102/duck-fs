@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.31] - 2026-12-27
+
+### Changes
+
+- Wrapped topbar search/view-toggle on mobile to prevent horizontal scroll (#141).
+
 ## [1.0.30] - 2026-12-27
 
 ### Changes
